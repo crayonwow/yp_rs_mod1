@@ -34,7 +34,7 @@ impl<T: Read> Iterator for Reader<T> {
                     self.header_read = true;
                     return self.next();
                 }
-                Some(Transaction::parse_csv(&buf))
+                Some(Transaction::parse_csv(buf.as_bytes()))
             }
             Err(e) => Some(Err(Error::new(e.to_string()))),
         }
@@ -61,6 +61,7 @@ impl<T: Write> Writer<T> {
             self.header_written = true;
         }
         self.inner.write_all(tx.format_csv().as_bytes())?;
+        self.inner.write_all(b"\n")?;
         Ok(())
     }
 }
@@ -94,13 +95,13 @@ mod test {
                     chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                     TransactionKind::Income,
                     Money::new(120000),
-                    "salary".into(),
+                    "salary".as_bytes(),
                 ),
                 Transaction::new(
                     chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
                     TransactionKind::Expence,
                     Money::new(40000),
-                    "rent".into(),
+                    "rent".as_bytes(),
                 )
             ]
         )
@@ -116,13 +117,13 @@ mod test {
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".into(),
+                "salary".as_bytes(),
             ),
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
                 TransactionKind::Expence,
                 Money::new(40000),
-                "rent".into(),
+                "rent".as_bytes(),
             ),
         ];
         for t in transactions {

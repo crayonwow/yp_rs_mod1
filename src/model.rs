@@ -1,6 +1,6 @@
-use crate::types::{Error, Result};
-use chrono::{DateTime, NaiveDate, NaiveTime};
-use std::fmt::Display;
+use crate::types::Result;
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta};
+use std::{fmt::Display, ops::Add, str};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TransactionKind {
@@ -20,13 +20,31 @@ impl Display for TransactionKind {
     }
 }
 
-impl TransactionKind {}
-
 impl From<&str> for TransactionKind {
     fn from(value: &str) -> Self {
         match value {
             "expense" => TransactionKind::Expence,
             "income" => TransactionKind::Income,
+            _ => TransactionKind::Undefined,
+        }
+    }
+}
+
+impl From<&[u8]> for TransactionKind {
+    fn from(value: &[u8]) -> Self {
+        match value {
+            b"expense" => TransactionKind::Expence,
+            b"income" => TransactionKind::Income,
+            _ => TransactionKind::Undefined,
+        }
+    }
+}
+
+impl From<i64> for TransactionKind {
+    fn from(value: i64) -> Self {
+        match value {
+            0 => TransactionKind::Expence,
+            1 => TransactionKind::Income,
             _ => TransactionKind::Undefined,
         }
     }
@@ -85,23 +103,23 @@ impl Display for Transaction {
 
 impl Transaction {
     const DATE_FORMAT: &str = "%Y-%m-%d";
-    pub fn new(date: NaiveDate, kind: TransactionKind, amount: Money, category: String) -> Self {
+    pub fn new(date: NaiveDate, kind: TransactionKind, amount: Money, category: &[u8]) -> Self {
         Self {
             date,
             kind,
             amount,
-            category,
+            category: String::from_utf8_lossy(category).to_string(),
         }
     }
 
-    pub fn parse_csv(source: &str) -> Result<Self> {
-        let split: Vec<&str> = source.split(",").collect();
+    pub fn parse_csv(source: &[u8]) -> Result<Self> {
+        let split: Vec<&[u8]> = source.split(|&b| b == b',').collect();
 
         Ok(Transaction::new(
-            chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT)?,
+            chrono::NaiveDate::parse_from_str(str::from_utf8(split[0])?, Self::DATE_FORMAT)?,
             TransactionKind::from(split[2]),
-            Money::new(split[3].parse::<i64>()?),
-            split[1].into(),
+            Money::new(str::from_utf8(split[3])?.parse::<i64>()?),
+            split[1],
         ))
     }
 
@@ -115,14 +133,14 @@ impl Transaction {
         );
     }
 
-    pub fn parse_text(source: &str) -> Result<Self> {
-        let split: Vec<&str> = source.split(";").collect();
+    pub fn parse_text(source: &[u8]) -> Result<Self> {
+        let split: Vec<&[u8]> = source.split(|&b| b == b';').collect();
 
         Ok(Transaction::new(
-            chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT)?,
+            chrono::NaiveDate::parse_from_str(str::from_utf8(split[0])?, Self::DATE_FORMAT)?,
             TransactionKind::from(split[2]),
-            Money::new(split[3].parse::<i64>()?),
-            split[1].into(),
+            Money::new(str::from_utf8(split[3])?.parse::<i64>()?),
+            split[1],
         ))
     }
 
@@ -134,38 +152,50 @@ impl Transaction {
             self.kind.to_string(),
             self.amount.to_string()
         );
-        //
     }
 
-    pub fn parse_bin(source: &str) -> Result<Self> {
-        let split: Vec<&str> = source.split(";").collect();
+    pub fn parse_bin(input: &mut &[u8]) -> Result<Self> {
+        let s = read_le_i64(input)?;
+        let k = read_le_i64(input)?;
+        let a = read_le_i64(input)?;
+        let c = input;
+
+        let s = DateTime::UNIX_EPOCH.add(TimeDelta::seconds(s));
 
         Ok(Transaction::new(
-            chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT)?,
-            TransactionKind::from(split[2]),
-            Money::new(split[3].parse::<i64>()?),
-            split[1].into(),
+            s.date_naive(),
+            TransactionKind::from(k),
+            Money::new(a),
+            c,
         ))
     }
 
-    pub fn format_bin(&self) -> String {
-        let sec: i64 = DateTime::UNIX_EPOCH
+    pub fn format_bin(self) -> Vec<u8> {
+        const BASE_SIZE: usize = 24;
+
+        let s: i64 = DateTime::UNIX_EPOCH
             .signed_duration_since(self.date.and_time(NaiveTime::MIN).and_utc())
             .num_seconds();
         let k: i64 = self.kind.into();
         let a: i64 = self.amount.amount;
-        let c: Vec<u8> = self.category.clone().into_bytes();
-        let l = 24 + c.len();
+        let c = self.category.clone().into_bytes();
+        let l = BASE_SIZE + c.len();
 
-        return format!(
-            "{};{};{};{}",
-            self.date.format(Self::DATE_FORMAT).to_string(),
-            self.category,
-            self.kind.to_string(),
-            self.amount.to_string()
-        );
-        //
+        let mut v: Vec<u8> = Vec::with_capacity(l);
+        v.extend_from_slice(&s.to_le_bytes());
+        v.extend_from_slice(&k.to_le_bytes());
+        v.extend_from_slice(&a.to_le_bytes());
+        v.extend_from_slice(&c);
+
+        v
     }
+}
+
+fn read_le_i64(input: &mut &[u8]) -> Result<i64> {
+    let (int_bytes, rest) = input.split_at(size_of::<i64>());
+    *input = rest;
+    let n = int_bytes.try_into()?;
+    Ok(i64::from_le_bytes(n))
 }
 
 #[cfg(test)]
@@ -178,21 +208,21 @@ mod test {
             chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
             TransactionKind::Income,
             Money::new(120000),
-            "salary".into(),
+            "salary".as_bytes(),
         );
         assert_eq!(t.format_csv(), "2026-04-01,salary,income,120000")
     }
 
     #[test]
     fn test_parse_csv() {
-        let t = Transaction::parse_csv(&"2026-04-01,salary,income,120000").unwrap();
+        let t = Transaction::parse_csv(b"2026-04-01,salary,income,120000").unwrap();
         assert_eq!(
             t,
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".into(),
+                "salary".as_bytes(),
             )
         )
     }
@@ -203,21 +233,21 @@ mod test {
             chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
             TransactionKind::Income,
             Money::new(120000),
-            "salary".into(),
+            "salary".as_bytes(),
         );
         assert_eq!(t.format_text(), "2026-04-01;salary;income;120000")
     }
 
     #[test]
     fn test_parse_text() {
-        let t = Transaction::parse_text(&"2026-04-01;salary;income;120000").unwrap();
+        let t = Transaction::parse_text(b"2026-04-01;salary;income;120000").unwrap();
         assert_eq!(
             t,
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".into(),
+                "salary".as_bytes(),
             )
         )
     }

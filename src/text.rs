@@ -27,7 +27,7 @@ impl<T: Read> Iterator for Reader<T> {
                         buf.pop();
                     }
                 }
-                Some(Transaction::parse_text(&buf))
+                Some(Transaction::parse_text(buf.as_bytes()))
             }
             Err(e) => Some(Err(Error::new(e.to_string()))),
         }
@@ -77,13 +77,13 @@ mod test {
                     chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                     TransactionKind::Income,
                     Money::new(120000),
-                    "salary".into(),
+                    "salary".as_bytes(),
                 ),
                 Transaction::new(
                     chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
                     TransactionKind::Expence,
                     Money::new(40000),
-                    "rent".into(),
+                    "rent".as_bytes(),
                 )
             ]
         )
@@ -99,13 +99,13 @@ mod test {
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".into(),
+                "salary".as_bytes(),
             ),
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
                 TransactionKind::Expence,
                 Money::new(40000),
-                "rent".into(),
+                "rent".as_bytes(),
             ),
         ];
         for t in transactions {
