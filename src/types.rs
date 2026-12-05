@@ -4,6 +4,8 @@ use std::num::ParseIntError;
 use std::result;
 use std::str::Utf8Error;
 
+use crate::Transaction;
+
 pub type Result<T> = result::Result<T, Error>;
 
 #[derive(Debug)]
@@ -48,4 +50,23 @@ impl From<Utf8Error> for Error {
     fn from(value: Utf8Error) -> Self {
         Error::new(value.to_string())
     }
+}
+
+pub trait TXReader {
+    fn read_tx(&mut self) -> Result<Option<Transaction>>;
+}
+
+pub struct Transactions<T> {
+    txs: T,
+}
+
+impl<T: TXReader> Iterator for Transactions<T> {
+    type Item = Result<Transaction>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.txs.read_tx().transpose()
+    }
+}
+pub(super) const fn transactions<T>(txs: T) -> Transactions<T> {
+    Transactions { txs }
 }

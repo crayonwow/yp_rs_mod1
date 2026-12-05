@@ -1,27 +1,19 @@
-use crate::{Error, Result, Transaction};
-use std::io::{BufRead, BufReader, Read, Write};
+use crate::{
+    Error, Result, Transaction,
+    types::{TXReader, Transactions, transactions},
+};
+use std::io::{BufRead, Write};
 
 pub struct Reader<T> {
-    buf: BufReader<T>,
+    buf: T,
     header_read: bool,
 }
 
-impl<T: Read> Reader<T> {
-    pub fn new(file: T) -> Self {
-        Self {
-            buf: BufReader::new(file),
-            header_read: false,
-        }
-    }
-}
-
-impl<T: Read> Iterator for Reader<T> {
-    type Item = Result<Transaction>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl<T: BufRead> TXReader for Reader<T> {
+    fn read_tx(&mut self) -> Result<Option<Transaction>> {
         let mut buf = String::new();
         match self.buf.read_line(&mut buf) {
-            Ok(0) => None,
+            Ok(0) => Ok(None),
             Ok(_n) => {
                 if buf.ends_with('\n') {
                     buf.pop();
@@ -32,12 +24,29 @@ impl<T: Read> Iterator for Reader<T> {
 
                 if !self.header_read {
                     self.header_read = true;
-                    return self.next();
+                    return self.read_tx();
                 }
-                Some(Transaction::parse_csv(&buf))
+
+                Ok(Some(Transaction::parse_csv(&buf)?))
             }
-            Err(e) => Some(Err(Error::new(e.to_string()))),
+            Err(e) => Err(Error::new(e.to_string())),
         }
+    }
+}
+
+impl<T: BufRead> Reader<T> {
+    pub fn new(file: T) -> Self {
+        Self {
+            buf: file,
+            header_read: false,
+        }
+    }
+
+    pub fn transactions(self) -> Transactions<Self>
+    where
+        Self: Sized,
+    {
+        transactions(self)
     }
 }
 
@@ -82,11 +91,8 @@ mod test {
 2026-04-02,rent,expense,40000",
         );
 
-        let reader = Reader::new(c);
-        let transactions: Vec<Transaction> = reader
-            .filter(|r| matches!(r, Ok(_)))
-            .map(|t| t.unwrap())
-            .collect();
+        let transactions: Vec<Transaction> =
+            Reader::new(c).transactions().map(|t| t.unwrap()).collect();
 
         assert_eq!(
             transactions,

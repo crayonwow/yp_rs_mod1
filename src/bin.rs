@@ -1,28 +1,34 @@
-use crate::{Error, Result, Transaction};
-use std::io::{BufReader, Read, Write};
+use crate::{
+    Error, Result, Transaction,
+    types::{TXReader, Transactions, transactions},
+};
+use std::io::{BufRead, Write};
 
 pub struct Reader<T> {
-    buf: BufReader<T>,
+    buf: T,
 }
 
-impl<T: Read> Reader<T> {
+impl<T: BufRead> Reader<T> {
     pub fn new(file: T) -> Self {
-        Self {
-            buf: BufReader::new(file),
-        }
+        Self { buf: file }
+    }
+
+    pub fn transactions(self) -> Transactions<Self>
+    where
+        Self: Sized,
+    {
+        transactions(self)
     }
 }
 
-impl<T: Read> Iterator for Reader<T> {
-    type Item = Result<Transaction>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl<T: BufRead> TXReader for Reader<T> {
+    fn read_tx(&mut self) -> Result<Option<Transaction>> {
         let mut buffer = [0; size_of::<i64>()];
         match self.buf.read_exact(&mut buffer[..]) {
             Ok(_) => (),
             Err(e) => match e.kind() {
-                std::io::ErrorKind::UnexpectedEof => return None,
-                _ => return Some(Err(Error::new(e.to_string()))),
+                std::io::ErrorKind::UnexpectedEof => return Ok(None),
+                _ => return Err(Error::new(e.to_string())),
             },
         };
 
@@ -31,8 +37,8 @@ impl<T: Read> Iterator for Reader<T> {
         tx_buffer.resize_with(lenght as usize, Default::default);
 
         match self.buf.read_exact(&mut tx_buffer[..]) {
-            Ok(_) => Some(Transaction::parse_bin(&mut &tx_buffer[..])),
-            Err(e) => Some(Err(Error::new(e.to_string()))),
+            Ok(_) => Ok(Some(Transaction::parse_bin(&mut &tx_buffer[..])?)),
+            Err(e) => Err(Error::new(e.to_string())),
         }
     }
 }
@@ -91,12 +97,8 @@ mod test {
 
         c.seek(std::io::SeekFrom::Start(0)).unwrap();
 
-        let reader = Reader::new(c);
-
-        let transactions_out: Vec<Transaction> = reader.map(|t| t.unwrap()).collect();
+        let transactions_out: Vec<Transaction> =
+            Reader::new(c).transactions().map(|t| t.unwrap()).collect();
         assert_eq!(transactions, transactions_out)
     }
 }
-
-// [Transaction { date: 2026-04-01, kind: Income, amount: Money { amount: 120000 }, category: "salary" }, Transaction { date: 2026-04-02, kind: Expence, amount: Money { amount: 40000 }, category: "rent" }]
-// [Transaction { date: 2026-04-01, kind: Undefined, amount: Money { amount: 120000 }, category: "salary" }, Transaction { date: 2026-04-02, kind: Income, amount: Money { amount: 40000 }, category: "rent" }]

@@ -1,25 +1,18 @@
-use crate::{Error, Result, Transaction};
-use std::io::{BufRead, BufReader, Read, Write};
+use crate::{
+    Error, Result, Transaction,
+    types::{TXReader, Transactions, transactions},
+};
+use std::io::{BufRead, Write};
 
 pub struct Reader<T> {
-    buf: BufReader<T>,
+    buf: T,
 }
 
-impl<T: Read> Reader<T> {
-    pub fn new(file: T) -> Self {
-        Self {
-            buf: BufReader::new(file),
-        }
-    }
-}
-
-impl<T: Read> Iterator for Reader<T> {
-    type Item = Result<Transaction>;
-
-    fn next(&mut self) -> Option<Self::Item> {
+impl<T: BufRead> TXReader for Reader<T> {
+    fn read_tx(&mut self) -> Result<Option<Transaction>> {
         let mut buf = String::new();
         match self.buf.read_line(&mut buf) {
-            Ok(0) => None,
+            Ok(0) => Ok(None),
             Ok(_n) => {
                 if buf.ends_with('\n') {
                     buf.pop();
@@ -27,10 +20,24 @@ impl<T: Read> Iterator for Reader<T> {
                         buf.pop();
                     }
                 }
-                Some(Transaction::parse_text(&buf))
+
+                Ok(Some(Transaction::parse_text(&buf)?))
             }
-            Err(e) => Some(Err(Error::new(e.to_string()))),
+            Err(e) => Err(Error::new(e.to_string())),
         }
+    }
+}
+
+impl<T: BufRead> Reader<T> {
+    pub fn new(file: T) -> Self {
+        Self { buf: file }
+    }
+
+    pub fn transactions(self) -> Transactions<Self>
+    where
+        Self: Sized,
+    {
+        transactions(self)
     }
 }
 
@@ -64,8 +71,8 @@ mod test {
 2026-04-02;rent;expense;40000",
         );
 
-        let reader = Reader::new(c);
-        let transactions: Vec<Transaction> = reader.map(|t| t.unwrap()).collect();
+        let transactions: Vec<Transaction> =
+            Reader::new(c).transactions().map(|t| t.unwrap()).collect();
 
         assert_eq!(
             transactions,
