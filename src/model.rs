@@ -43,8 +43,8 @@ impl From<&[u8]> for TransactionKind {
 impl From<i64> for TransactionKind {
     fn from(value: i64) -> Self {
         match value {
-            0 => TransactionKind::Expence,
-            1 => TransactionKind::Income,
+            1 => TransactionKind::Expence,
+            2 => TransactionKind::Income,
             _ => TransactionKind::Undefined,
         }
     }
@@ -53,9 +53,9 @@ impl From<i64> for TransactionKind {
 impl From<TransactionKind> for i64 {
     fn from(value: TransactionKind) -> i64 {
         match value {
-            TransactionKind::Undefined => 0,
             TransactionKind::Expence => 1,
             TransactionKind::Income => 2,
+            TransactionKind::Undefined => 0,
         }
     }
 }
@@ -103,62 +103,59 @@ impl Display for Transaction {
 
 impl Transaction {
     const DATE_FORMAT: &str = "%Y-%m-%d";
-    pub fn new(date: NaiveDate, kind: TransactionKind, amount: Money, category: &[u8]) -> Self {
+    pub fn new(date: NaiveDate, kind: TransactionKind, amount: Money, category: &str) -> Self {
         Self {
             date,
             kind,
             amount,
-            category: String::from_utf8_lossy(category).to_string(),
+            category: category.to_string(),
         }
     }
 
-    pub fn parse_csv(source: &[u8]) -> Result<Self> {
-        let split: Vec<&[u8]> = source.split(|&b| b == b',').collect();
+    pub fn parse_csv(source: &str) -> Result<Self> {
+        Self::parse(source, ",")
+    }
+
+    fn parse(source: &str, pred: &str) -> Result<Self> {
+        let split: Vec<&str> = source.split(pred).collect();
 
         Ok(Transaction::new(
-            chrono::NaiveDate::parse_from_str(str::from_utf8(split[0])?, Self::DATE_FORMAT)?,
+            chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT)?,
             TransactionKind::from(split[2]),
-            Money::new(str::from_utf8(split[3])?.parse::<i64>()?),
+            Money::new(split[3].parse::<i64>()?),
             split[1],
         ))
     }
 
     pub fn format_csv(&self) -> String {
-        return format!(
+        format!(
             "{},{},{},{}",
-            self.date.format(Self::DATE_FORMAT).to_string(),
+            self.date.format(Self::DATE_FORMAT),
             self.category,
-            self.kind.to_string(),
-            self.amount.to_string()
-        );
+            self.kind,
+            self.amount
+        )
     }
 
-    pub fn parse_text(source: &[u8]) -> Result<Self> {
-        let split: Vec<&[u8]> = source.split(|&b| b == b';').collect();
-
-        Ok(Transaction::new(
-            chrono::NaiveDate::parse_from_str(str::from_utf8(split[0])?, Self::DATE_FORMAT)?,
-            TransactionKind::from(split[2]),
-            Money::new(str::from_utf8(split[3])?.parse::<i64>()?),
-            split[1],
-        ))
+    pub fn parse_text(source: &str) -> Result<Self> {
+        Self::parse(source, ";")
     }
 
     pub fn format_text(&self) -> String {
-        return format!(
+        format!(
             "{};{};{};{}",
-            self.date.format(Self::DATE_FORMAT).to_string(),
+            self.date.format(Self::DATE_FORMAT),
             self.category,
-            self.kind.to_string(),
-            self.amount.to_string()
-        );
+            self.kind,
+            self.amount
+        )
     }
 
     pub fn parse_bin(input: &mut &[u8]) -> Result<Self> {
         let s = read_le_i64(input)?;
         let k = read_le_i64(input)?;
         let a = read_le_i64(input)?;
-        let c = input;
+        let c = str::from_utf8(input)?;
 
         let s = DateTime::UNIX_EPOCH.add(TimeDelta::seconds(s));
 
@@ -170,15 +167,19 @@ impl Transaction {
         ))
     }
 
-    pub fn format_bin(self) -> Vec<u8> {
-        const BASE_SIZE: usize = 24;
+    pub fn format_bin(&self) -> Vec<u8> {
+        const BASE_SIZE: usize = size_of::<i64>() * 3;
 
-        let s: i64 = DateTime::UNIX_EPOCH
-            .signed_duration_since(self.date.and_time(NaiveTime::MIN).and_utc())
+        let s: i64 = self
+            .date
+            .and_time(NaiveTime::MIN)
+            .and_utc()
+            .signed_duration_since(DateTime::UNIX_EPOCH)
             .num_seconds();
         let k: i64 = self.kind.into();
         let a: i64 = self.amount.amount;
         let c = self.category.clone().into_bytes();
+
         let l = BASE_SIZE + c.len();
 
         let mut v: Vec<u8> = Vec::with_capacity(l);
@@ -208,21 +209,21 @@ mod test {
             chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
             TransactionKind::Income,
             Money::new(120000),
-            "salary".as_bytes(),
+            "salary",
         );
         assert_eq!(t.format_csv(), "2026-04-01,salary,income,120000")
     }
 
     #[test]
     fn test_parse_csv() {
-        let t = Transaction::parse_csv(b"2026-04-01,salary,income,120000").unwrap();
+        let t = Transaction::parse_csv("2026-04-01,salary,income,120000").unwrap();
         assert_eq!(
             t,
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".as_bytes(),
+                "salary",
             )
         )
     }
@@ -233,21 +234,21 @@ mod test {
             chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
             TransactionKind::Income,
             Money::new(120000),
-            "salary".as_bytes(),
+            "salary",
         );
         assert_eq!(t.format_text(), "2026-04-01;salary;income;120000")
     }
 
     #[test]
     fn test_parse_text() {
-        let t = Transaction::parse_text(b"2026-04-01;salary;income;120000").unwrap();
+        let t = Transaction::parse_text("2026-04-01;salary;income;120000").unwrap();
         assert_eq!(
             t,
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".as_bytes(),
+                "salary",
             )
         )
     }

@@ -27,7 +27,7 @@ impl<T: Read> Iterator for Reader<T> {
                         buf.pop();
                     }
                 }
-                Some(Transaction::parse_text(buf.as_bytes()))
+                Some(Transaction::parse_text(&buf))
             }
             Err(e) => Some(Err(Error::new(e.to_string()))),
         }
@@ -65,10 +65,7 @@ mod test {
         );
 
         let reader = Reader::new(c);
-        let transactions: Vec<Transaction> = reader
-            // .filter(|r| matches!(r, Ok(_)))
-            .map(|t| t.unwrap())
-            .collect();
+        let transactions: Vec<Transaction> = reader.map(|t| t.unwrap()).collect();
 
         assert_eq!(
             transactions,
@@ -77,13 +74,13 @@ mod test {
                     chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                     TransactionKind::Income,
                     Money::new(120000),
-                    "salary".as_bytes(),
+                    "salary",
                 ),
                 Transaction::new(
                     chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
                     TransactionKind::Expence,
                     Money::new(40000),
-                    "rent".as_bytes(),
+                    "rent",
                 )
             ]
         )
@@ -99,13 +96,13 @@ mod test {
                 chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
                 TransactionKind::Income,
                 Money::new(120000),
-                "salary".as_bytes(),
+                "salary",
             ),
             Transaction::new(
                 chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
                 TransactionKind::Expence,
                 Money::new(40000),
-                "rent".as_bytes(),
+                "rent",
             ),
         ];
         for t in transactions {
