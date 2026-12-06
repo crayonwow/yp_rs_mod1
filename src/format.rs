@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, Transaction, bin, csv, text,
-    types::{TXReader, TXWriter},
+    types::{TxReader, TxWriter},
 };
 use std::{
     fmt::Display,
@@ -70,7 +70,7 @@ pub enum AnyReader<T> {
     Bin(bin::Reader<T>),
 }
 
-impl<T: BufRead> TXReader for AnyReader<T> {
+impl<T: BufRead> TxReader for AnyReader<T> {
     fn read_tx(&mut self) -> Result<Option<Transaction>> {
         match self {
             AnyReader::Csv(reader) => reader.read_tx(),
@@ -116,7 +116,7 @@ impl<T: Write> AnyWriter<T> {
     }
 }
 
-impl<T: Write> TXWriter for AnyWriter<T> {
+impl<T: Write> TxWriter for AnyWriter<T> {
     fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
         match self {
             AnyWriter::Csv(reader) => reader.write_tx(tx),

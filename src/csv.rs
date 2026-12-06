@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, Transaction,
-    types::{TXReader, TXWriter, Transactions, transactions},
+    types::{Transactions, TxReader, TxWriter, transactions},
 };
 use std::io::{BufRead, Write};
 
@@ -9,7 +9,7 @@ pub struct Reader<T> {
     header_read: bool,
 }
 
-impl<T: BufRead> TXReader for Reader<T> {
+impl<T: BufRead> TxReader for Reader<T> {
     fn read_tx(&mut self) -> Result<Option<Transaction>> {
         let mut buf = String::new();
         match self.buf.read_line(&mut buf) {
@@ -64,7 +64,7 @@ impl<T: Write> Writer<T> {
     }
 }
 
-impl<T: Write> TXWriter for Writer<T> {
+impl<T: Write> TxWriter for Writer<T> {
     fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
         if !self.header_written {
             self.inner
@@ -82,7 +82,7 @@ mod test {
     use crate::{
         Money, Transaction, TransactionKind,
         csv::{Reader, Writer},
-        types::TXWriter,
+        types::TxWriter,
     };
     use std::io::Cursor;
 

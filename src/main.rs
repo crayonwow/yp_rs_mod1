@@ -6,7 +6,7 @@ use std::{
 
 use module1::{
     format::{AnyReader, AnyWriter, Format},
-    types::TXWriter,
+    types::TxWriter,
 };
 
 // converter

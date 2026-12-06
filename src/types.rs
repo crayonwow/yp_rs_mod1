@@ -26,23 +26,24 @@ impl Display for Error {
         write!(f, "{}", self.msg)
     }
 }
+impl From<std::io::Error> for Error {
+    fn from(value: std::io::Error) -> Self {
+        Error::new(&value.to_string())
+    }
+}
 
 impl From<chrono::ParseError> for Error {
     fn from(value: chrono::ParseError) -> Self {
         Error::new(&value.to_string())
     }
 }
+
 impl From<ParseIntError> for Error {
     fn from(value: ParseIntError) -> Self {
         Error::new(&value.to_string())
     }
 }
 
-impl From<std::io::Error> for Error {
-    fn from(value: std::io::Error) -> Self {
-        Error::new(&value.to_string())
-    }
-}
 impl From<TryFromSliceError> for Error {
     fn from(value: TryFromSliceError) -> Self {
         Error::new(&value.to_string())
@@ -54,11 +55,11 @@ impl From<Utf8Error> for Error {
     }
 }
 
-pub trait TXReader {
+pub trait TxReader {
     fn read_tx(&mut self) -> Result<Option<Transaction>>;
 }
 
-pub trait TXWriter {
+pub trait TxWriter {
     fn write_tx(&mut self, tx: &Transaction) -> Result<()>;
 }
 
@@ -66,7 +67,7 @@ pub struct Transactions<T> {
     txs: T,
 }
 
-impl<T: TXReader> Iterator for Transactions<T> {
+impl<T: TxReader> Iterator for Transactions<T> {
     type Item = Result<Transaction>;
 
     fn next(&mut self) -> Option<Self::Item> {
