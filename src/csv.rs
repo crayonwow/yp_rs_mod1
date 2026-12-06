@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, Transaction,
-    types::{TXReader, Transactions, transactions},
+    types::{TXReader, TXWriter, Transactions, transactions},
 };
 use std::io::{BufRead, Write};
 
@@ -29,7 +29,7 @@ impl<T: BufRead> TXReader for Reader<T> {
 
                 Ok(Some(Transaction::parse_csv(&buf)?))
             }
-            Err(e) => Err(Error::new(e.to_string())),
+            Err(e) => Err(Error::new(&e.to_string())),
         }
     }
 }
@@ -62,8 +62,10 @@ impl<T: Write> Writer<T> {
             header_written: false,
         }
     }
+}
 
-    pub fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
+impl<T: Write> TXWriter for Writer<T> {
+    fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
         if !self.header_written {
             self.inner
                 .write_all("date,category,kind,amount\n".as_bytes())?;
@@ -80,6 +82,7 @@ mod test {
     use crate::{
         Money, Transaction, TransactionKind,
         csv::{Reader, Writer},
+        types::TXWriter,
     };
     use std::io::Cursor;
 

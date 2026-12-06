@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, Transaction,
-    types::{TXReader, Transactions, transactions},
+    types::{TXReader, TXWriter, Transactions, transactions},
 };
 use std::io::{BufRead, Write};
 
@@ -28,7 +28,7 @@ impl<T: BufRead> TXReader for Reader<T> {
             Ok(_) => (),
             Err(e) => match e.kind() {
                 std::io::ErrorKind::UnexpectedEof => return Ok(None),
-                _ => return Err(Error::new(e.to_string())),
+                _ => return Err(Error::new(&e.to_string())),
             },
         };
 
@@ -38,7 +38,7 @@ impl<T: BufRead> TXReader for Reader<T> {
 
         match self.buf.read_exact(&mut tx_buffer[..]) {
             Ok(_) => Ok(Some(Transaction::parse_bin(&mut &tx_buffer[..])?)),
-            Err(e) => Err(Error::new(e.to_string())),
+            Err(e) => Err(Error::new(&e.to_string())),
         }
     }
 }
@@ -51,8 +51,10 @@ impl<T: Write> Writer<T> {
     pub fn new(inner: T) -> Self {
         Self { inner }
     }
+}
 
-    pub fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
+impl<T: Write> TXWriter for Writer<T> {
+    fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
         let tx_bin = tx.format_bin();
         let length = tx_bin.len();
 
@@ -70,6 +72,7 @@ mod test {
     use crate::{
         Money, Transaction, TransactionKind,
         bin::{Reader, Writer},
+        types::TXWriter,
     };
 
     #[test]

@@ -14,8 +14,10 @@ pub struct Error {
 }
 
 impl Error {
-    pub fn new(msg: String) -> Self {
-        Self { msg }
+    pub fn new(msg: &str) -> Self {
+        Self {
+            msg: msg.to_string(),
+        }
     }
 }
 
@@ -27,33 +29,37 @@ impl Display for Error {
 
 impl From<chrono::ParseError> for Error {
     fn from(value: chrono::ParseError) -> Self {
-        Error::new(value.to_string())
+        Error::new(&value.to_string())
     }
 }
 impl From<ParseIntError> for Error {
     fn from(value: ParseIntError) -> Self {
-        Error::new(value.to_string())
+        Error::new(&value.to_string())
     }
 }
 
 impl From<std::io::Error> for Error {
     fn from(value: std::io::Error) -> Self {
-        Error::new(value.to_string())
+        Error::new(&value.to_string())
     }
 }
 impl From<TryFromSliceError> for Error {
     fn from(value: TryFromSliceError) -> Self {
-        Error::new(value.to_string())
+        Error::new(&value.to_string())
     }
 }
 impl From<Utf8Error> for Error {
     fn from(value: Utf8Error) -> Self {
-        Error::new(value.to_string())
+        Error::new(&value.to_string())
     }
 }
 
 pub trait TXReader {
     fn read_tx(&mut self) -> Result<Option<Transaction>>;
+}
+
+pub trait TXWriter {
+    fn write_tx(&mut self, tx: &Transaction) -> Result<()>;
 }
 
 pub struct Transactions<T> {

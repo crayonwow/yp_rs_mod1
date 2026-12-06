@@ -1,6 +1,6 @@
 use crate::{
     Error, Result, Transaction,
-    types::{TXReader, Transactions, transactions},
+    types::{TXReader, TXWriter, Transactions, transactions},
 };
 use std::io::{BufRead, Write};
 
@@ -23,7 +23,7 @@ impl<T: BufRead> TXReader for Reader<T> {
 
                 Ok(Some(Transaction::parse_text(&buf)?))
             }
-            Err(e) => Err(Error::new(e.to_string())),
+            Err(e) => Err(Error::new(&e.to_string())),
         }
     }
 }
@@ -49,8 +49,10 @@ impl<T: Write> Writer<T> {
     pub fn new(inner: T) -> Self {
         Self { inner }
     }
+}
 
-    pub fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
+impl<T: Write> TXWriter for Writer<T> {
+    fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
         writeln!(self.inner, "{}", tx.format_text())?;
         Ok(())
     }
@@ -61,6 +63,7 @@ mod test {
     use crate::{
         Money, Transaction, TransactionKind,
         text::{Reader, Writer},
+        types::TXWriter,
     };
     use std::io::Cursor;
 

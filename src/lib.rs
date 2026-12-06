@@ -1,5 +1,6 @@
 pub mod bin;
 pub mod csv;
+pub mod format;
 pub mod model;
 pub mod text;
 pub mod types;
