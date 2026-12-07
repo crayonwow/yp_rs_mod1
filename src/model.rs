@@ -258,7 +258,12 @@ fn read_le_i64(input: &mut &[u8]) -> Result<i64> {
 
 #[cfg(test)]
 mod test {
-    use crate::{Money, Transaction, TransactionKind};
+    use std::{
+        error::Error as ErrStd,
+        num::{IntErrorKind::InvalidDigit, ParseIntError},
+    };
+
+    use crate::{Error, Money, Transaction, TransactionKind};
 
     #[test]
     fn test_format_csv() {
@@ -283,6 +288,20 @@ mod test {
                 "salary",
             )
         )
+    }
+
+    #[test]
+    fn test_parse_csv_failed_parse_amount() {
+        let err = Transaction::parse_csv("2026-04-01,salary,income,120a00").unwrap_err();
+
+        assert!(matches!(err, Error::ParseInt(_)))
+    }
+
+    #[test]
+    fn test_parse_csv_failed_parse_date() {
+        let err = Transaction::parse_csv("2----026-04-01,salary,income,120000").unwrap_err();
+
+        assert!(matches!(err, Error::ParseTime(_)))
     }
 
     #[test]
