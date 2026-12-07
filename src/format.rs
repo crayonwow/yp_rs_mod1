@@ -9,45 +9,26 @@ use std::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    Undefined,
     Csv,
     Text,
     Bin,
 }
 
-impl From<&str> for Format {
-    fn from(value: &str) -> Self {
-        match value {
-            "csv" => Format::Csv,
-            "txt" => Format::Text,
-            "bin" => Format::Bin,
-            _ => Format::Undefined,
+impl Format {
+    pub fn from_str(source: &str) -> Result<Self> {
+        match source {
+            "csv" => Ok(Format::Csv),
+            "txt" => Ok(Format::Text),
+            "bin" => Ok(Format::Bin),
+            _ => return Err(Error::UndefinedFormat(source.to_string())),
         }
     }
-}
-
-// impl Display for Format {
-//     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-//         write!(f, "{}", self.msg)
-//     }
-// }
-
-impl Format {
-    // pub fn from_str(source: &str) -> Result<Self> {
-    //     match source {
-    //         "csv" => Ok(Format::Csv),
-    //         "txt" => Ok(Format::Text),
-    //         "bin" => Ok(Format::Bin),
-    //         _ => Err(Error::new(&format!("unknown format: {source}"))),
-    //     }
-    // }
 
     pub fn extension(&self) -> &'static str {
         match self {
             Format::Csv => "csv",
             Format::Text => "txt",
             Format::Bin => "bin",
-            Format::Undefined => "",
         }
     }
 }
@@ -58,7 +39,6 @@ impl Display for Format {
             Format::Csv => "csv",
             Format::Text => "txt",
             Format::Bin => "bin",
-            Format::Undefined => "",
         };
         write!(f, "{}", str,)
     }
@@ -81,13 +61,12 @@ impl<T: BufRead> TxReader for AnyReader<T> {
 }
 
 impl<T: BufRead> AnyReader<T> {
-    pub fn new(source: T, format: Format) -> Result<Self> {
-        Ok(match format {
+    pub fn new(source: T, format: Format) -> Self {
+        match format {
             Format::Csv => AnyReader::Csv(csv::Reader::new(source)),
             Format::Text => AnyReader::Text(text::Reader::new(source)),
             Format::Bin => AnyReader::Bin(bin::Reader::new(source)),
-            _ => return Err(Error::new("Undefined format")),
-        })
+        }
     }
 }
 
@@ -106,13 +85,12 @@ pub enum AnyWriter<T: Write> {
 }
 
 impl<T: Write> AnyWriter<T> {
-    pub fn new(destination: T, format: Format) -> Result<Self> {
-        Ok(match format {
+    pub fn new(destination: T, format: Format) -> Self {
+        match format {
             Format::Csv => AnyWriter::Csv(csv::Writer::new(destination)),
             Format::Text => AnyWriter::Text(text::Writer::new(destination)),
             Format::Bin => AnyWriter::Bin(bin::Writer::new(destination)),
-            _ => return Err(Error::new("Undefined format")),
-        })
+        }
     }
 }
 

@@ -1,3 +1,4 @@
+use module1::Result;
 use module1::format::{AnyReader, Format};
 use std::{env, fs::File, io::BufReader};
 
@@ -32,6 +33,13 @@ fn compare(arg1: &str, arg2: &str) {
         }
     };
     let a = File::open(path_a).unwrap();
+    let format_a = match Format::from_str(type_a) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return;
+        }
+    };
 
     let path_b = std::path::Path::new(arg2);
     let type_b = match path_b.extension() {
@@ -42,21 +50,17 @@ fn compare(arg1: &str, arg2: &str) {
         }
     };
     let b = File::open(path_b).unwrap();
+    let format_b = match Format::from_str(type_b) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return;
+        }
+    };
 
-    let mut reader_a = match AnyReader::new(BufReader::new(a), Format::from(type_a)) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
-    let mut reader_b = match AnyReader::new(BufReader::new(b), Format::from(type_b)) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
+    let mut reader_a = AnyReader::new(BufReader::new(a), format_a);
+    let mut reader_b = AnyReader::new(BufReader::new(b), format_b);
+
     let mut i = 0;
     while true {
         i += 1;
@@ -94,6 +98,7 @@ fn compare(arg1: &str, arg2: &str) {
     }
     println!("transactions are equal")
 }
+
 #[cfg(test)]
 mod test {
 

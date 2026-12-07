@@ -1,3 +1,4 @@
+use crate::error::Error;
 use crate::types::Result;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta};
 use std::{fmt::Display, ops::Add, str};
@@ -118,6 +119,12 @@ impl Transaction {
 
     fn parse(source: &str, pred: &str) -> Result<Self> {
         let split: Vec<&str> = source.split(pred).collect();
+        if split.len() != 4 {
+            return Err(Error::InvalidSplit {
+                got: split.len(),
+                want: 4,
+            });
+        }
 
         Ok(Transaction::new(
             chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT)?,
@@ -193,7 +200,16 @@ impl Transaction {
 }
 
 fn read_le_i64(input: &mut &[u8]) -> Result<i64> {
-    let (int_bytes, rest) = input.split_at(size_of::<i64>());
+    let (int_bytes, rest) = match input.split_at_checked(size_of::<i64>()) {
+        Some((a, b)) => (a, b),
+        None => {
+            return Err(Error::InvalidSplit {
+                got: input.len(),
+                want: size_of::<i64>(),
+            });
+        }
+    };
+
     *input = rest;
     let n = int_bytes.try_into()?;
     Ok(i64::from_le_bytes(n))

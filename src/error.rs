@@ -1,12 +1,14 @@
 use std::{array, io, num, str};
 
 #[derive(Debug)]
-enum Error {
+pub enum Error {
     Io(io::Error),
     ParseTime(chrono::ParseError),
     ParseInt(num::ParseIntError),
     TryFromSliceError(array::TryFromSliceError),
     Utf8Error(str::Utf8Error),
+    UndefinedFormat(String),
+    InvalidSplit { got: usize, want: usize },
 }
 
 impl std::fmt::Display for Error {
@@ -18,17 +20,24 @@ impl std::fmt::Display for Error {
             ParseInt(error) => error.fmt(f),
             TryFromSliceError(error) => error.fmt(f),
             Utf8Error(error) => error.fmt(f),
+            UndefinedFormat(format) => write!(f, "invalid format: {format}"),
+            InvalidSplit { got, want } => write!(f, "invalid split size: got {got}, want {want}"),
         }
     }
 }
 
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        None
-    }
-
-    fn cause(&self) -> Option<&dyn std::error::Error> {
-        self.source()
+        use Error::*;
+        match self {
+            Io(error) => Some(error),
+            ParseTime(error) => Some(error),
+            ParseInt(error) => Some(error),
+            TryFromSliceError(error) => Some(error),
+            Utf8Error(error) => Some(error),
+            UndefinedFormat(_) => None,
+            InvalidSplit { got: _, want: _ } => None,
+        }
     }
 }
 

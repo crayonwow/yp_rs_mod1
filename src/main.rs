@@ -39,25 +39,27 @@ TYPE: csv, bin, txt
         }
     };
     let source = fs::File::open(source_path).unwrap();
+    let source_format = match Format::from_str(source_type) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return;
+        }
+    };
 
     let out_type = args[2].clone();
     let out_path = format!("{}_converted.{}", source_name, out_type);
     let output = fs::File::create(out_path).unwrap();
+    let out_format = match Format::from_str(&out_type[..]) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return;
+        }
+    };
 
-    let any_reader = match AnyReader::new(BufReader::new(source), Format::from(source_type)) {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
-    let mut any_writer = match AnyWriter::new(output, Format::from(&out_type[..])) {
-        Ok(w) => w,
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
+    let any_reader = AnyReader::new(BufReader::new(source), source_format);
+    let mut any_writer = AnyWriter::new(output, out_format);
 
     any_reader
         .filter(|res| res.is_ok())

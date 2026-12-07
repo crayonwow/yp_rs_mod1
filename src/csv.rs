@@ -1,5 +1,5 @@
 use crate::{
-    Error, Result, Transaction,
+    Result, Transaction,
     types::{Transactions, TxReader, TxWriter, transactions},
 };
 use std::io::{BufRead, Write};
@@ -12,25 +12,22 @@ pub struct Reader<T> {
 impl<T: BufRead> TxReader for Reader<T> {
     fn read_tx(&mut self) -> Result<Option<Transaction>> {
         let mut buf = String::new();
-        match self.buf.read_line(&mut buf) {
-            Ok(0) => Ok(None),
-            Ok(_n) => {
-                if buf.ends_with('\n') {
-                    buf.pop();
-                    if buf.ends_with('\r') {
-                        buf.pop();
-                    }
-                }
-
-                if !self.header_read {
-                    self.header_read = true;
-                    return self.read_tx();
-                }
-
-                Ok(Some(Transaction::parse_csv(&buf)?))
-            }
-            Err(e) => Err(Error::new(&e.to_string())),
+        if self.buf.read_line(&mut buf)? == 0 {
+            return Ok(None);
         }
+
+        if buf.ends_with('\n') {
+            buf.pop();
+            if buf.ends_with('\r') {
+                buf.pop();
+            }
+        }
+        if !self.header_read {
+            self.header_read = true;
+            return self.read_tx();
+        }
+
+        Ok(Some(Transaction::parse_text(&buf)?))
     }
 }
 
