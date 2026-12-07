@@ -286,26 +286,6 @@ mod test {
     }
 
     #[test]
-    fn test_parse_csv_failed_parse_amount() {
-        let err = Transaction::parse_csv("2026-04-01,salary,income,120a00").unwrap_err();
-
-        assert!(matches!(err, Error::ParseInt(_)))
-    }
-
-    #[test]
-    fn test_parse_csv_invalid_format() {
-        let err = Transaction::parse_csv("2026-04-01salaryincome,120000").unwrap_err();
-        assert!(matches!(err, Error::InvalidSplit { got: _, want: _ }))
-    }
-
-    #[test]
-    fn test_parse_csv_failed_parse_date() {
-        let err = Transaction::parse_csv("2----026-04-01,salary,income,120000").unwrap_err();
-
-        assert!(matches!(err, Error::ParseTime(_)))
-    }
-
-    #[test]
     fn test_format_text() {
         let t = Transaction::new(
             chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
@@ -328,6 +308,74 @@ mod test {
                 "salary",
             )
         )
+    }
+
+    #[test]
+    fn test_cmp_equal() {
+        let a = Transaction::new(
+            chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
+            TransactionKind::Income,
+            Money::new(120000),
+            "salary",
+        );
+        let b = Transaction::new(
+            chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
+            TransactionKind::Income,
+            Money::new(120000),
+            "salary",
+        );
+
+        assert!(a.cmp(b).is_none());
+    }
+
+    #[test]
+    fn test_cmp_reports_differing_fields() {
+        let a = Transaction::new(
+            chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
+            TransactionKind::Income,
+            Money::new(120000),
+            "salary",
+        );
+        let b = Transaction::new(
+            chrono::NaiveDate::parse_from_str("2026-04-02", "%Y-%m-%d").unwrap(),
+            TransactionKind::Expence,
+            Money::new(40000),
+            "rent",
+        );
+
+        let differences = a.cmp(b).unwrap();
+        let text: Vec<String> = differences.iter().map(|d| d.to_string()).collect();
+
+        assert_eq!(differences.len(), 4);
+        assert_eq!(
+            text,
+            vec![
+                "date: 2026-04-01 != 2026-04-02",
+                "kind: income != expense",
+                "amount: 120000 != 40000",
+                "category: salary != rent",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_parse_csv_failed_parse_amount() {
+        let err = Transaction::parse_csv("2026-04-01,salary,income,120a00").unwrap_err();
+
+        assert!(matches!(err, Error::ParseInt(_)))
+    }
+
+    #[test]
+    fn test_parse_csv_invalid_format() {
+        let err = Transaction::parse_csv("2026-04-01salaryincome,120000").unwrap_err();
+        assert!(matches!(err, Error::InvalidSplit { got: _, want: _ }))
+    }
+
+    #[test]
+    fn test_parse_csv_failed_parse_date() {
+        let err = Transaction::parse_csv("2----026-04-01,salary,income,120000").unwrap_err();
+
+        assert!(matches!(err, Error::ParseTime(_)))
     }
 
     #[test]
