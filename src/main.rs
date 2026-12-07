@@ -40,10 +40,10 @@ TYPE_IN/TYPE_OUT: csv, bin, txt
         }
         3 => {
             let source = stdin();
-            let source_format = Format::from_str(&args[1])?;
+            let source_format: Format = args[1].parse()?;
 
             let output = stdout();
-            let out_format = Format::from_str(&args[2])?;
+            let out_format: Format = args[2].parse()?;
 
             let any_reader = AnyReader::new(BufReader::new(source), source_format);
             let mut any_writer = AnyWriter::new(output, out_format);
@@ -57,10 +57,10 @@ TYPE_IN/TYPE_OUT: csv, bin, txt
         4 => {
             let source_path = std::path::Path::new(&args[1]);
             let source = fs::File::open(source_path)?;
-            let source_format = Format::from_str(&args[2])?;
+            let source_format: Format = args[2].parse()?;
 
             let output = stdout();
-            let out_format = Format::from_str(&args[3])?;
+            let out_format: Format = args[3].parse()?;
 
             let any_reader = AnyReader::new(BufReader::new(source), source_format);
             let mut any_writer = AnyWriter::new(output, out_format);

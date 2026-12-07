@@ -18,15 +18,6 @@ pub enum Format {
 }
 
 impl Format {
-    pub fn from_str(source: &str) -> Result<Self> {
-        match source {
-            "csv" => Ok(Format::Csv),
-            "txt" => Ok(Format::Text),
-            "bin" => Ok(Format::Bin),
-            _ => return Err(Error::UndefinedFormat(source.to_string())),
-        }
-    }
-
     pub fn extension(&self) -> &'static str {
         match self {
             Format::Csv => "csv",
@@ -39,11 +30,22 @@ impl Format {
             .extension()
             .and_then(OsStr::to_str)
             .ok_or_else(|| Error::UndefinedFormat(path.display().to_string()))?;
-        Self::from_str(ext)
+        ext.parse()
     }
 }
 
-impl Format {}
+impl std::str::FromStr for Format {
+    type Err = Error;
+
+    fn from_str(source: &str) -> Result<Self> {
+        match source {
+            "csv" => Ok(Format::Csv),
+            "txt" => Ok(Format::Text),
+            "bin" => Ok(Format::Bin),
+            _ => Err(Error::UndefinedFormat(source.to_string())),
+        }
+    }
+}
 
 impl Display for Format {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

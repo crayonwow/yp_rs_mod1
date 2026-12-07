@@ -46,7 +46,7 @@ impl<T: BufRead> TxReader for Reader<T> {
         }
 
         let lenght: i64 = i64::from_le_bytes(buffer);
-        if lenght > MAX_LENGTH || lenght < 0 {
+        if !(0..MAX_LENGTH).contains(&lenght) {
             return Err(InvalidSize(lenght));
         }
 

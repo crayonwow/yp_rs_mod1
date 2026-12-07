@@ -1,11 +1,7 @@
 use crate::error::Error;
 use crate::types::Result;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta};
-use std::{
-    fmt::{Display, write},
-    ops::Add,
-    str,
-};
+use std::{fmt::Display, ops::Add, str};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TransactionKind {
