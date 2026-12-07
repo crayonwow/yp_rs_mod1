@@ -40,6 +40,7 @@ impl<T: BufRead> Reader<T> {
         }
     }
 
+    /// Итератор по транзакциям.
     pub fn transactions(self) -> Transactions<Self>
     where
         Self: Sized,
