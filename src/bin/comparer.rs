@@ -1,114 +1,87 @@
-use module1::Result;
-use module1::format::{AnyReader, Format};
-use std::{env, fs::File, io::BufReader};
+use std::fmt::Display;
+use std::process::ExitCode;
+use std::{
+    env,
+    fs::{self},
+    io::BufReader,
+};
+
+use module1::{
+    format::{AnyReader, Format},
+    types::Result,
+};
 
 // converter
-fn main() {
+fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
 
     if args.len() == 1 {
-        eprintln!(
+        println!(
             "usage:
 compare file_a file_b
 "
         );
-        return;
+        return ExitCode::SUCCESS;
     }
 
     if args.len() != 3 {
         eprintln!("invalid number of arguments");
-        return;
+        return ExitCode::FAILURE;
     }
 
-    compare(&args[1][..], &args[2][..]);
+    match compare(&args[1][..], &args[2][..]) {
+        Ok(d) => {
+            println!("{d}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("ошибка: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
-fn compare(arg1: &str, arg2: &str) {
-    let path_a = std::path::Path::new(arg1);
-    let type_a = match path_a.extension() {
-        Some(p) => p.to_str().unwrap(),
-        None => {
-            eprintln!("no a file extension");
-            return;
-        }
-    };
-    let a = File::open(path_a).unwrap();
-    let format_a = match Format::from_str(type_a) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
+enum Desicion {
+    Truncated(String),
+    NotEqual(i32),
+    Equal,
+}
 
-    let path_b = std::path::Path::new(arg2);
-    let type_b = match path_b.extension() {
-        Some(p) => p.to_str().unwrap(),
-        None => {
-            eprintln!("no b file extension");
-            return;
+impl Display for Desicion {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Desicion::Truncated(f) => write!(fmt, "{f} have less transactions"),
+            Desicion::NotEqual(n) => write!(fmt, "{n}'th transactions not equal"),
+            Desicion::Equal => write!(fmt, "transactions are equal"),
         }
-    };
-    let b = File::open(path_b).unwrap();
-    let format_b = match Format::from_str(type_b) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
+    }
+}
 
-    let mut reader_a = AnyReader::new(BufReader::new(a), format_a);
-    let mut reader_b = AnyReader::new(BufReader::new(b), format_b);
+fn compare(arg1: &str, arg2: &str) -> Result<Desicion> {
+    let a_path = std::path::Path::new(arg1);
+    let a = fs::File::open(a_path)?;
+    let a_format = Format::from_path(a_path)?;
+
+    let b_path = std::path::Path::new(arg2);
+    let b = fs::File::open(b_path)?;
+    let b_format = Format::from_path(b_path)?;
+
+    let mut reader_a = AnyReader::new(BufReader::new(a), a_format);
+    let mut reader_b = AnyReader::new(BufReader::new(b), b_format);
 
     let mut i = 0;
-    while true {
+    loop {
         i += 1;
-        let tx_a_opt = reader_a.next();
-        let tx_b_opt = reader_b.next();
 
-        if tx_a_opt.is_none() && tx_b_opt.is_none() {
-            break;
+        match (reader_a.next(), reader_b.next()) {
+            (None, None) => return Ok(Desicion::Equal),
+            (None, Some(_)) => return Ok(Desicion::Truncated("a".to_string())),
+            (Some(_), None) => return Ok(Desicion::Truncated("b".to_string())),
+            (Some(tx_a), Some(tx_b)) => {
+                if tx_a? != tx_b? {
+                    return Ok(Desicion::NotEqual(i));
+                }
+            }
         }
-
-        if tx_a_opt.is_none() {
-            eprintln!("a transactions less than b");
-            break;
-        }
-        if tx_b_opt.is_none() {
-            eprintln!("b transactions less than a");
-            break;
-        }
-
-        let tx_a_res = tx_a_opt.unwrap();
-        let tx_b_res = tx_b_opt.unwrap();
-
-        if tx_a_res.is_err() || tx_b_res.is_err() {
-            eprintln!("{i}'th transaction missmatch");
-            break;
-        }
-
-        let tx_a = tx_a_res.unwrap();
-        let tx_b = tx_b_res.unwrap();
-
-        if tx_a != tx_b {
-            eprintln!("{i}'th transaction missmatch");
-            break;
-        }
-    }
-    println!("transactions are equal")
-}
-
-#[cfg(test)]
-mod test {
-
-    use crate::compare;
-
-    #[test]
-    fn test_compare() {
-        compare(
-            "/home/s1kai/rust/yandex/module1/assets/a_cmp3.csv",
-            "/home/s1kai/rust/yandex/module1/assets/b_cmp3.txt",
-        );
     }
 }

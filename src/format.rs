@@ -2,9 +2,12 @@ use crate::{
     Error, Result, Transaction, bin, csv, text,
     types::{TxReader, TxWriter},
 };
+
 use std::{
+    ffi::OsStr,
     fmt::Display,
     io::{BufRead, Write},
+    path::Path,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,7 +34,16 @@ impl Format {
             Format::Bin => "bin",
         }
     }
+    pub fn from_path(path: &Path) -> Result<Self> {
+        let ext = path
+            .extension()
+            .and_then(OsStr::to_str)
+            .ok_or_else(|| Error::UndefinedFormat(path.display().to_string()))?;
+        Self::from_str(ext)
+    }
 }
+
+impl Format {}
 
 impl Display for Format {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

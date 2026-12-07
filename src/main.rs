@@ -20,7 +20,7 @@ fn main() -> ExitCode {
     match convert(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("ошибка: {e}");
+            eprintln!("error: {e}");
             ExitCode::FAILURE
         }
     }
@@ -51,18 +51,9 @@ TYPE: csv, bin, txt
                 format!("{}: no file name", source_path.display()),
             )
         })?;
-    let source_type = source_path
-        .extension()
-        .and_then(OsStr::to_str)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{}: no file extension", source_path.display()),
-            )
-        })?;
 
     let source = fs::File::open(source_path)?;
-    let source_format = Format::from_str(source_type)?;
+    let source_format = Format::from_path(source_path)?;
 
     let out_type = args[2].clone();
     let out_path = format!("{}_converted.{}", source_name, out_type);
