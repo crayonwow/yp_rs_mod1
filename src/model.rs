@@ -220,7 +220,7 @@ impl Transaction {
             d.push(Difference::Category(self.category, rhs.category));
         }
 
-        if d.len() == 0 {
+        if d.is_empty() {
             return None;
         }
         Some(d)
@@ -237,10 +237,10 @@ pub enum Difference {
 impl Display for Difference {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Difference::Date(a, b) => write!(f, "{a} != {b}"),
-            Difference::Kind(a, b) => write!(f, "{a} != {b}"),
-            Difference::Amount(a, b) => write!(f, "{a} != {b}"),
-            Difference::Category(a, b) => write!(f, "{a} != {b}"),
+            Difference::Date(a, b) => write!(f, "date: {a} != {b}"),
+            Difference::Kind(a, b) => write!(f, "kind: {a} != {b}"),
+            Difference::Amount(a, b) => write!(f, "amount: {a} != {b}"),
+            Difference::Category(a, b) => write!(f, "category: {a} != {b}"),
         }
     }
 }

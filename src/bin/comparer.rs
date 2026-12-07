@@ -51,7 +51,7 @@ impl Display for Desicion {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Desicion::Truncated(f) => write!(fmt, "{f} have less transactions"),
-            Desicion::NotEqual(n) => write!(fmt, "{n}'th transactions not equal"),
+            Desicion::NotEqual(n) => write!(fmt, "{n}"),
             Desicion::Equal => write!(fmt, "transactions are equal"),
         }
     }
