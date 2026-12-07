@@ -1,7 +1,11 @@
 use crate::error::Error;
 use crate::types::Result;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta};
-use std::{fmt::Display, ops::Add, str};
+use std::{
+    fmt::{Display, write},
+    ops::Add,
+    str,
+};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TransactionKind {
@@ -196,6 +200,48 @@ impl Transaction {
         v.extend_from_slice(&c);
 
         v
+    }
+
+    pub fn cmp(self, rhs: Transaction) -> Option<Vec<Difference>> {
+        let mut d = Vec::new();
+        if self.date != rhs.date {
+            d.push(Difference::Date(self.date, rhs.date));
+        }
+
+        if self.kind != rhs.kind {
+            d.push(Difference::Kind(self.kind, rhs.kind));
+        }
+
+        if self.amount != rhs.amount {
+            d.push(Difference::Amount(self.amount, rhs.amount));
+        }
+
+        if self.category != rhs.category {
+            d.push(Difference::Category(self.category, rhs.category));
+        }
+
+        if d.len() == 0 {
+            return None;
+        }
+        Some(d)
+    }
+}
+
+pub enum Difference {
+    Date(NaiveDate, NaiveDate),
+    Kind(TransactionKind, TransactionKind),
+    Amount(Money, Money),
+    Category(String, String),
+}
+
+impl Display for Difference {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Difference::Date(a, b) => write!(f, "{a} != {b}"),
+            Difference::Kind(a, b) => write!(f, "{a} != {b}"),
+            Difference::Amount(a, b) => write!(f, "{a} != {b}"),
+            Difference::Category(a, b) => write!(f, "{a} != {b}"),
+        }
     }
 }
 

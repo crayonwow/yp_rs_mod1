@@ -35,7 +35,7 @@ compare file_a file_b
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("ошибка: {e}");
+            eprintln!("fail: {e}");
             ExitCode::FAILURE
         }
     }
@@ -43,7 +43,7 @@ compare file_a file_b
 
 enum Desicion {
     Truncated(String),
-    NotEqual(i32),
+    NotEqual(String),
     Equal,
 }
 
@@ -77,9 +77,18 @@ fn compare(arg1: &str, arg2: &str) -> Result<Desicion> {
             (None, None) => return Ok(Desicion::Equal),
             (None, Some(_)) => return Ok(Desicion::Truncated("a".to_string())),
             (Some(_), None) => return Ok(Desicion::Truncated("b".to_string())),
-            (Some(tx_a), Some(tx_b)) => {
-                if tx_a? != tx_b? {
-                    return Ok(Desicion::NotEqual(i));
+            (Some(tx_a_res), Some(tx_b_res)) => {
+                let tx_a = tx_a_res?;
+                let tx_b = tx_b_res?;
+                match tx_a.cmp(tx_b) {
+                    Some(d) => {
+                        let col: Vec<String> = d.iter().map(|des| des.to_string()).collect();
+
+                        let mut txt = format!("{i}'th transaction:\n");
+                        txt.push_str(col.join("\n").as_str());
+                        return Ok(Desicion::NotEqual(txt));
+                    }
+                    None => continue,
                 }
             }
         }

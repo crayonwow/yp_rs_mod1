@@ -1,5 +1,5 @@
 use std::ffi::OsStr;
-use std::io::{self};
+use std::io::{self, stdout};
 use std::process::ExitCode;
 use std::{
     env,
@@ -42,22 +42,12 @@ TYPE: csv, bin, txt
         return Err(InvalidSize(args.len() as i64));
     }
     let source_path = std::path::Path::new(args[1].as_str());
-    let source_name = source_path
-        .file_name()
-        .and_then(OsStr::to_str)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("{}: no file name", source_path.display()),
-            )
-        })?;
 
     let source = fs::File::open(source_path)?;
     let source_format = Format::from_path(source_path)?;
 
     let out_type = args[2].clone();
-    let out_path = format!("{}_converted.{}", source_name, out_type);
-    let output = fs::File::create(out_path).unwrap();
+    let output = stdout();
     let out_format = Format::from_str(&out_type[..])?;
 
     let any_reader = AnyReader::new(BufReader::new(source), source_format);
