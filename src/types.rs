@@ -1,8 +1,4 @@
-use crate::Transaction;
-use crate::error;
-use std::result;
-
-pub type Result<T> = result::Result<T, error::Error>;
+use crate::{error::Result, model::Transaction};
 
 pub trait TxReader {
     fn read_tx(&mut self) -> Result<Option<Transaction>>;
@@ -23,6 +19,6 @@ impl<T: TxReader> Iterator for Transactions<T> {
         self.txs.read_tx().transpose()
     }
 }
-pub(super) const fn transactions<T>(txs: T) -> Transactions<T> {
+pub(crate) const fn transactions<T>(txs: T) -> Transactions<T> {
     Transactions { txs }
 }

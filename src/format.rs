@@ -1,5 +1,8 @@
 use crate::{
-    Error, Result, Transaction, bin, csv, text,
+    bin, csv,
+    error::{Error, Result},
+    model::Transaction,
+    text,
     types::{TxReader, TxWriter},
 };
 
@@ -8,6 +11,7 @@ use std::{
     fmt::Display,
     io::{BufRead, Write},
     path::Path,
+    str::FromStr,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,7 +38,7 @@ impl Format {
     }
 }
 
-impl std::str::FromStr for Format {
+impl FromStr for Format {
     type Err = Error;
 
     fn from_str(source: &str) -> Result<Self> {

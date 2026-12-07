@@ -6,10 +6,7 @@ use std::{
     io::BufReader,
 };
 
-use module1::{
-    format::{AnyReader, Format},
-    types::Result,
-};
+use module1::{AnyReader, Format, Result};
 
 // converter
 fn main() -> ExitCode {

@@ -1,8 +1,9 @@
 use crate::{
-    Error::{self, InvalidSize},
-    Result, Transaction,
+    error::{Error, Result},
+    model::Transaction,
     types::{Transactions, TxReader, TxWriter, transactions},
 };
+
 use std::io::{BufRead, Write};
 
 const MAX_LENGTH: i64 = 1024;
@@ -47,7 +48,7 @@ impl<T: BufRead> TxReader for Reader<T> {
 
         let lenght: i64 = i64::from_le_bytes(buffer);
         if !(0..MAX_LENGTH).contains(&lenght) {
-            return Err(InvalidSize(lenght));
+            return Err(Error::InvalidSize(lenght));
         }
 
         let mut tx_buffer = Vec::new();

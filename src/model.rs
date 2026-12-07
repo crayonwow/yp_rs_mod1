@@ -1,5 +1,4 @@
-use crate::error::Error;
-use crate::types::Result;
+use crate::error::{Error, Result};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta};
 use std::{fmt::Display, ops::Add, str};
 

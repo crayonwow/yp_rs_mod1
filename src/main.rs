@@ -6,12 +6,7 @@ use std::{
     io::BufReader,
 };
 
-use module1::Error::InvalidSize;
-use module1::{
-    format::{AnyReader, AnyWriter, Format},
-    types::Result,
-    types::TxWriter,
-};
+use module1::{AnyReader, AnyWriter, Error, Format, Result, TxWriter};
 
 // converter
 fn main() -> ExitCode {
@@ -71,6 +66,6 @@ TYPE_IN/TYPE_OUT: csv, bin, txt
 
             Ok(())
         }
-        n => Err(InvalidSize(n as i64)),
+        n => Err(Error::InvalidSize(n as i64)),
     }
 }

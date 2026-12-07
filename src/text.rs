@@ -1,5 +1,6 @@
 use crate::{
-    Result, Transaction,
+    error::Result,
+    model::Transaction,
     types::{Transactions, TxReader, TxWriter, transactions},
 };
 use std::io::{BufRead, Write};
