@@ -3,7 +3,6 @@ use crate::{
     model::Transaction,
     types::{Transactions, TxReader, TxWriter, transactions},
 };
-
 use std::io::{BufRead, Write};
 
 pub struct Reader<T> {
@@ -79,7 +78,7 @@ impl<T: Write> TxWriter for Writer<T> {
 #[cfg(test)]
 mod test {
     use crate::{
-        Money, Transaction, TransactionKind,
+        Error, Money, Transaction, TransactionKind,
         csv::{Reader, Writer},
         types::TxWriter,
     };
@@ -143,5 +142,14 @@ mod test {
 ";
 
         assert_eq!(str::from_utf8(&c.into_inner()).unwrap(), want)
+    }
+
+    #[test]
+    fn test_read_csv_wrong_field_count() {
+        let c = Cursor::new("date,category,kind,amount\n2026-04-01,salary,income\n");
+
+        let error = Reader::new(c).transactions().next().unwrap().unwrap_err();
+
+        assert!(matches!(error, Error::InvalidSplit { got: 3, want: 4 }));
     }
 }
