@@ -23,23 +23,43 @@ impl<T: BufRead> Reader<T> {
 
 impl<T: BufRead> TxReader for Reader<T> {
     fn read_tx(&mut self) -> Result<Option<Transaction>> {
-        let mut buffer = [0; size_of::<i64>()];
-        match self.buf.read_exact(&mut buffer[..]) {
-            Ok(_) => (),
-            Err(e) => match e.kind() {
-                std::io::ErrorKind::UnexpectedEof => return Ok(None),
-                _ => return Err(Error::new(&e.to_string())),
-            },
-        };
+        const HEADER_SIZE: usize = size_of::<i64>();
+        let mut buffer = [0; HEADER_SIZE];
+        let mut read = 0;
+
+        while read < HEADER_SIZE {
+            match self.buf.read(&mut buffer[read..]) {
+                Ok(0) if read == 0 => return Ok(None),
+                Ok(0) => {
+                    return Err(Error::InvalidSplit {
+                        got: read,
+                        want: HEADER_SIZE,
+                    });
+                }
+                Ok(bytes) => read += bytes,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
 
         let lenght: i64 = i64::from_le_bytes(buffer);
         let mut tx_buffer = Vec::new();
         tx_buffer.resize_with(lenght as usize, Default::default);
+        let want = tx_buffer.len();
+        let mut filled = 0;
 
-        match self.buf.read_exact(&mut tx_buffer[..]) {
-            Ok(_) => Ok(Some(Transaction::parse_bin(&mut &tx_buffer[..])?)),
-            Err(e) => Err(Error::new(&e.to_string())),
+        while filled < want {
+            match self.buf.read(&mut tx_buffer[filled..]) {
+                Ok(0) => {
+                    return Err(Error::InvalidSplit { got: filled, want });
+                }
+                Ok(bytes) => filled += bytes,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.into()),
+            }
         }
+
+        Ok(Some(Transaction::parse_bin(&mut &tx_buffer[..])?))
     }
 }
 
@@ -103,5 +123,65 @@ mod test {
         let transactions_out: Vec<Transaction> =
             Reader::new(c).transactions().map(|t| t.unwrap()).collect();
         assert_eq!(transactions, transactions_out)
+    }
+
+    #[test]
+    fn test_read_empty_input_is_none() {
+        let mut reader = Reader::new(Cursor::new(Vec::new())).transactions();
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn test_read_returns_none_after_last_record() {
+        let tx = Transaction::new(
+            chrono::NaiveDate::parse_from_str("2026-04-01", "%Y-%m-%d").unwrap(),
+            TransactionKind::Income,
+            Money::new(120000),
+            "salary",
+        );
+
+        let mut bytes = Vec::new();
+        Writer::new(&mut bytes).write_tx(&tx).unwrap();
+
+        let mut reader = Reader::new(Cursor::new(bytes)).transactions();
+        assert_eq!(reader.next().unwrap().unwrap(), tx);
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn test_read_truncated_payload() {
+        let mut bytes = 10_i64.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&[1, 2, 3]);
+
+        let mut reader = Reader::new(Cursor::new(bytes)).transactions();
+        let error = reader.next().unwrap().unwrap_err();
+        assert!(matches!(
+            error,
+            crate::Error::InvalidSplit { got: 3, want: 10 }
+        ));
+    }
+
+    #[test]
+    fn test_read_truncated_payload_without_bytes() {
+        let bytes = 5_i64.to_le_bytes().to_vec();
+
+        let mut reader = Reader::new(Cursor::new(bytes)).transactions();
+        let error = reader.next().unwrap().unwrap_err();
+        assert!(matches!(
+            error,
+            crate::Error::InvalidSplit { got: 0, want: 5 }
+        ));
+    }
+
+    #[test]
+    fn test_read_truncated_header() {
+        let bytes = vec![1_u8, 2, 3];
+
+        let mut reader = Reader::new(Cursor::new(bytes)).transactions();
+        let error = reader.next().unwrap().unwrap_err();
+        assert!(matches!(
+            error,
+            crate::Error::InvalidSplit { got: 3, want: 8 }
+        ));
     }
 }
