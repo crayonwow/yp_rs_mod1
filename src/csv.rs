@@ -27,7 +27,7 @@ impl<T: BufRead> TxReader for Reader<T> {
             return self.read_tx();
         }
 
-        Ok(Some(Transaction::parse_text(&buf)?))
+        Ok(Some(Transaction::parse_csv(&buf)?))
     }
 }
 

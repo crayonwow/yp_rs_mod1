@@ -9,6 +9,7 @@ pub enum Error {
     Utf8Error(str::Utf8Error),
     UndefinedFormat(String),
     InvalidSplit { got: usize, want: usize },
+    InvalidSize(i64),
 }
 
 impl std::fmt::Display for Error {
@@ -22,6 +23,7 @@ impl std::fmt::Display for Error {
             Utf8Error(error) => error.fmt(f),
             UndefinedFormat(format) => write!(f, "invalid format: {format}"),
             InvalidSplit { got, want } => write!(f, "invalid split size: got {got}, want {want}"),
+            InvalidSize(size) => write!(f, "invalid size: {size}"),
         }
     }
 }
@@ -37,6 +39,7 @@ impl std::error::Error for Error {
             Utf8Error(error) => Some(error),
             UndefinedFormat(_) => None,
             InvalidSplit { got: _, want: _ } => None,
+            InvalidSize(_) => None,
         }
     }
 }

@@ -1,8 +1,11 @@
 use crate::{
-    Error, Result, Transaction,
+    Error::{self, InvalidSize},
+    Result, Transaction,
     types::{Transactions, TxReader, TxWriter, transactions},
 };
 use std::io::{BufRead, Write};
+
+const MAX_LENGTH: i64 = 1024;
 
 pub struct Reader<T> {
     buf: T,
@@ -43,6 +46,10 @@ impl<T: BufRead> TxReader for Reader<T> {
         }
 
         let lenght: i64 = i64::from_le_bytes(buffer);
+        if lenght > MAX_LENGTH || lenght < 0 {
+            return Err(InvalidSize(lenght));
+        }
+
         let mut tx_buffer = Vec::new();
         tx_buffer.resize_with(lenght as usize, Default::default);
         let want = tx_buffer.len();
