@@ -5,6 +5,7 @@ use crate::{
 };
 use std::io::{BufRead, Write};
 
+/// Построчный читатель csv: первая строка — заголовок, пустые строки пропускаются.
 pub struct Reader<T> {
     buf: T,
     header_read: bool,
@@ -46,6 +47,7 @@ impl<T: BufRead> TxReader for Reader<T> {
 }
 
 impl<T: BufRead> Reader<T> {
+    /// Читать csv из любого `BufRead`.
     pub fn new(file: T) -> Self {
         Self {
             buf: file,
@@ -63,6 +65,7 @@ impl<T: BufRead> Reader<T> {
     }
 }
 
+/// Писатель csv: заголовок один раз, записи разделяются переводом строки.
 pub struct Writer<T: Write> {
     inner: T,
     header_written: bool,
@@ -70,6 +73,7 @@ pub struct Writer<T: Write> {
 }
 
 impl<T: Write> Writer<T> {
+    /// Писать csv в любой `Write`.
     pub fn new(inner: T) -> Self {
         Self {
             inner,

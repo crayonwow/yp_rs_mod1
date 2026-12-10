@@ -15,6 +15,7 @@ use std::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Формат файла: csv, txt или bin.
 pub enum Format {
     Csv,
     Text,
@@ -22,6 +23,8 @@ pub enum Format {
 }
 
 impl Format {
+    /// Определить формат по расширению пути.
+    /// Возвращает `Error::UndefinedFormat`, если расширения нет или оно не распознано.
     pub fn from_path(path: &Path) -> Result<Self> {
         let ext = path
             .extension()
@@ -54,6 +57,7 @@ impl Display for Format {
     }
 }
 
+/// Читатель, выбранный по формату во время выполнения.
 pub enum AnyReader<T> {
     Csv(csv::Reader<T>),
     Text(text::Reader<T>),
@@ -71,6 +75,7 @@ impl<T: BufRead> TxReader for AnyReader<T> {
 }
 
 impl<T: BufRead> AnyReader<T> {
+    /// Обернуть источник в читатель нужного формата.
     pub fn new(source: T, format: Format) -> Self {
         match format {
             Format::Csv => AnyReader::Csv(csv::Reader::new(source)),
@@ -88,6 +93,7 @@ impl<T: BufRead> Iterator for AnyReader<T> {
     }
 }
 
+/// Писатель, выбранный по формату во время выполнения.
 pub enum AnyWriter<T: Write> {
     Csv(csv::Writer<T>),
     Text(text::Writer<T>),
@@ -95,6 +101,7 @@ pub enum AnyWriter<T: Write> {
 }
 
 impl<T: Write> AnyWriter<T> {
+    /// Обернуть приёмник в писатель нужного формата.
     pub fn new(destination: T, format: Format) -> Self {
         match format {
             Format::Csv => AnyWriter::Csv(csv::Writer::new(destination)),

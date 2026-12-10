@@ -5,6 +5,7 @@ use crate::{
 };
 use std::io::{BufRead, Write};
 
+/// Построчный читатель текстового формата; пустые строки пропускаются.
 pub struct Reader<T> {
     buf: T,
     line: usize,
@@ -39,10 +40,12 @@ impl<T: BufRead> TxReader for Reader<T> {
 }
 
 impl<T: BufRead> Reader<T> {
+    /// Читать текстовый формат из любого `BufRead`.
     pub fn new(file: T) -> Self {
         Self { buf: file, line: 0 }
     }
 
+    /// Итератор по транзакциям; ошибки разбора приходят элементами итератора.
     pub fn transactions(self) -> Transactions<Self>
     where
         Self: Sized,
@@ -51,12 +54,14 @@ impl<T: BufRead> Reader<T> {
     }
 }
 
+/// Писатель текстового формата: записи разделяются переводом строки.
 pub struct Writer<T: Write> {
     inner: T,
     record_written: bool,
 }
 
 impl<T: Write> Writer<T> {
+    /// Писать текстовый формат в любой `Write`.
     pub fn new(inner: T) -> Self {
         Self {
             inner,

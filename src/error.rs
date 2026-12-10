@@ -1,9 +1,11 @@
 use std::error::Error as StdError;
 use std::{array, io, str};
 
+/// Результат операций библиотеки: значение или `Error`.
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Поле транзакции, на котором не удался разбор.
 pub enum Field {
     Date,
     Category,
@@ -23,6 +25,8 @@ impl std::fmt::Display for Field {
 }
 
 #[derive(Debug)]
+/// Ошибка библиотеки: ввод-вывод, неизвестный формат, разбор записи,
+/// её обрыв или неверное число полей.
 pub enum Error {
     Io(io::Error),
     TryFromSliceError(array::TryFromSliceError),
@@ -51,6 +55,8 @@ pub enum Error {
 
 impl Error {
     #[must_use]
+    /// Приписать ошибке номер строки (для bin — номер записи).
+    /// Уже проставленный номер не перезаписывается.
     pub fn at_line(self, line: usize) -> Self {
         match self {
             Error::AtLine { .. } => self,
@@ -62,6 +68,7 @@ impl Error {
     }
 
     #[must_use]
+    /// Номер строки, если ошибка к ней привязана.
     pub fn line(&self) -> Option<usize> {
         match self {
             Error::AtLine { line, .. } => Some(*line),
@@ -70,6 +77,7 @@ impl Error {
     }
 
     #[must_use]
+    /// Поле, на котором сломался разбор, если ошибка про поле.
     pub fn field(&self) -> Option<Field> {
         match self {
             Error::Parse { field, .. } => Some(*field),

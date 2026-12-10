@@ -8,12 +8,14 @@ use std::io::{BufRead, Write};
 
 const MAX_LENGTH: i64 = 1024;
 
+/// Читатель bin: запись = длина (i64 LE) и сама запись.
 pub struct Reader<T> {
     buf: T,
     record: usize,
 }
 
 impl<T: BufRead> Reader<T> {
+    /// Читать bin из любого `BufRead`.
     pub fn new(file: T) -> Self {
         Self {
             buf: file,
@@ -21,6 +23,7 @@ impl<T: BufRead> Reader<T> {
         }
     }
 
+    /// Итератор по транзакциям; ошибки разбора приходят элементами итератора.
     pub fn transactions(self) -> Transactions<Self>
     where
         Self: Sized,
@@ -79,11 +82,13 @@ impl<T: BufRead> TxReader for Reader<T> {
     }
 }
 
+/// Писатель bin: длина записи и сама запись.
 pub struct Writer<T: Write> {
     inner: T,
 }
 
 impl<T: Write> Writer<T> {
+    /// Писать bin в любой `Write`.
     pub fn new(inner: T) -> Self {
         Self { inner }
     }

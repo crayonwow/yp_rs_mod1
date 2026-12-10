@@ -7,6 +7,7 @@ use std::{
 };
 
 #[derive(Debug, PartialEq, Clone, Copy)]
+/// Тип операции: расход или доход.
 pub enum TransactionKind {
     Expence,
     Income,
@@ -56,6 +57,7 @@ impl From<TransactionKind> for i64 {
 }
 
 #[derive(Debug, PartialEq)]
+/// Сумма в минимальных единицах.
 pub struct Money {
     amount: i64,
 }
@@ -67,6 +69,7 @@ impl Display for Money {
 }
 
 impl Money {
+    /// Создать сумму из целого числа минимальных единиц.
     pub fn new(amount: i64) -> Self {
         Self { amount }
     }
@@ -79,6 +82,7 @@ impl From<Money> for i64 {
 }
 
 #[derive(Debug, PartialEq)]
+/// Одна финансовая операция: дата, категория, тип и сумма.
 pub struct Transaction {
     date: NaiveDate,
     kind: TransactionKind,
@@ -98,6 +102,7 @@ impl Display for Transaction {
 
 impl Transaction {
     const DATE_FORMAT: &str = "%Y-%m-%d";
+    /// Собрать транзакцию из готовых частей.
     pub fn new(date: NaiveDate, kind: TransactionKind, amount: Money, category: &str) -> Self {
         Self {
             date,
@@ -107,6 +112,9 @@ impl Transaction {
         }
     }
 
+    /// Разобрать одну строку csv (`date,category,kind,amount`).
+    /// Возвращает `Error::InvalidSplit` при неверном числе полей и
+    /// `Error::Parse` с полем и причиной, если поле не разбирается.
     pub fn parse_csv(source: &str) -> Result<Self> {
         Self::parse(source, ",")
     }
@@ -141,6 +149,7 @@ impl Transaction {
         Ok(Transaction::new(date, kind, Money::new(amount), split[1]))
     }
 
+    /// Строка csv без перевода строки в конце.
     pub fn format_csv(&self) -> String {
         format!(
             "{},{},{},{}",
@@ -151,10 +160,13 @@ impl Transaction {
         )
     }
 
+    /// Разобрать одну строку текстового формата (`date;category;kind;amount`).
+    /// Ошибки те же, что у `parse_csv`.
     pub fn parse_text(source: &str) -> Result<Self> {
         Self::parse(source, ";")
     }
 
+    /// Строка текстового формата без перевода строки в конце.
     pub fn format_text(&self) -> String {
         format!(
             "{};{};{};{}",
@@ -165,6 +177,9 @@ impl Transaction {
         )
     }
 
+    /// Разобрать одну bin-запись, сдвигая переданный срез вперёд.
+    /// Возвращает `Error::Truncated` при обрыве записи и
+    /// `Error::Parse` с полем, если тип операции неизвестен.
     pub fn parse_bin(input: &mut &[u8]) -> Result<Self> {
         let s = read_le_i64(input)?;
         let k = read_le_i64(input)?;
@@ -181,6 +196,7 @@ impl Transaction {
         Ok(Transaction::new(s.date_naive(), kind, Money::new(a), c))
     }
 
+    /// Одна bin-запись: дата, тип и сумма по 8 байт LE, затем категория.
     pub fn format_bin(&self) -> Vec<u8> {
         const BASE_SIZE: usize = size_of::<i64>() * 3;
 
@@ -205,6 +221,8 @@ impl Transaction {
         v
     }
 
+    /// Сравнить с другой транзакцией.
+    /// Возвращает `None`, если все поля совпали, иначе список различий по полям.
     pub fn cmp(self, rhs: Transaction) -> Option<Vec<Difference>> {
         let mut d = Vec::new();
         if self.date != rhs.date {
@@ -230,6 +248,7 @@ impl Transaction {
     }
 }
 
+/// Различие в одном поле: значение слева и значение справа.
 pub enum Difference {
     Date(NaiveDate, NaiveDate),
     Kind(TransactionKind, TransactionKind),

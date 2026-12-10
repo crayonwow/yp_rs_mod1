@@ -1,13 +1,16 @@
 use crate::{error::Result, model::Transaction};
 
+/// Источник транзакций: по одной за вызов, `Ok(None)` — данные кончились.
 pub trait TxReader {
     fn read_tx(&mut self) -> Result<Option<Transaction>>;
 }
 
+/// Приёмник транзакций: пишет одну транзакцию за вызов.
 pub trait TxWriter {
     fn write_tx(&mut self, tx: &Transaction) -> Result<()>;
 }
 
+/// Адаптер: любой `TxReader` можно перебирать как `Iterator`.
 pub struct Transactions<T> {
     txs: T,
 }
