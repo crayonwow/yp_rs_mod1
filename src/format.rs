@@ -22,13 +22,6 @@ pub enum Format {
 }
 
 impl Format {
-    pub fn extension(&self) -> &'static str {
-        match self {
-            Format::Csv => "csv",
-            Format::Text => "txt",
-            Format::Bin => "bin",
-        }
-    }
     pub fn from_path(path: &Path) -> Result<Self> {
         let ext = path
             .extension()
@@ -53,12 +46,11 @@ impl FromStr for Format {
 
 impl Display for Format {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let str = match self {
-            Format::Csv => "csv",
-            Format::Text => "txt",
-            Format::Bin => "bin",
-        };
-        write!(f, "{}", str,)
+        match self {
+            Format::Csv => write!(f, "{}", "csv"),
+            Format::Text => write!(f, "{}", "txt"),
+            Format::Bin => write!(f, "{}", "bin"),
+        }
     }
 }
 

@@ -8,27 +8,40 @@ use std::io::{BufRead, Write};
 pub struct Reader<T> {
     buf: T,
     header_read: bool,
+    line: usize,
 }
 
 impl<T: BufRead> TxReader for Reader<T> {
     fn read_tx(&mut self) -> Result<Option<Transaction>> {
-        let mut buf = String::new();
-        if self.buf.read_line(&mut buf)? == 0 {
-            return Ok(None);
-        }
-
-        if buf.ends_with('\n') {
-            buf.pop();
-            if buf.ends_with('\r') {
-                buf.pop();
+        loop {
+            let mut buf = String::new();
+            if self.buf.read_line(&mut buf)? == 0 {
+                return Ok(None);
             }
-        }
-        if !self.header_read {
-            self.header_read = true;
-            return self.read_tx();
-        }
 
-        Ok(Some(Transaction::parse_csv(&buf)?))
+            self.line += 1;
+            let line = self.line;
+
+            if buf.ends_with('\n') {
+                buf.pop();
+                if buf.ends_with('\r') {
+                    buf.pop();
+                }
+            }
+
+            if buf.trim().is_empty() {
+                continue;
+            }
+
+            if !self.header_read {
+                self.header_read = true;
+                continue;
+            }
+
+            return Transaction::parse_csv(&buf)
+                .map(Some)
+                .map_err(|error| error.at_line(line));
+        }
     }
 }
 
@@ -37,6 +50,7 @@ impl<T: BufRead> Reader<T> {
         Self {
             buf: file,
             header_read: false,
+            line: 0,
         }
     }
 
@@ -52,6 +66,7 @@ impl<T: BufRead> Reader<T> {
 pub struct Writer<T: Write> {
     inner: T,
     header_written: bool,
+    record_written: bool,
 }
 
 impl<T: Write> Writer<T> {
@@ -59,6 +74,7 @@ impl<T: Write> Writer<T> {
         Self {
             inner,
             header_written: false,
+            record_written: false,
         }
     }
 }
@@ -70,8 +86,11 @@ impl<T: Write> TxWriter for Writer<T> {
                 .write_all("date,category,kind,amount\n".as_bytes())?;
             self.header_written = true;
         }
+        if self.record_written {
+            self.inner.write_all(b"\n")?;
+        }
         self.inner.write_all(tx.format_csv().as_bytes())?;
-        self.inner.write_all(b"\n")?;
+        self.record_written = true;
         Ok(())
     }
 }
@@ -79,7 +98,7 @@ impl<T: Write> TxWriter for Writer<T> {
 #[cfg(test)]
 mod test {
     use crate::{
-        Error, Money, Transaction, TransactionKind,
+        Error, Field, Money, Result, Transaction, TransactionKind,
         csv::{Reader, Writer},
         types::TxWriter,
     };
@@ -139,8 +158,7 @@ mod test {
         }
         let want = "date,category,kind,amount
 2026-04-01,salary,income,120000
-2026-04-02,rent,expense,40000
-";
+2026-04-02,rent,expense,40000";
 
         assert_eq!(str::from_utf8(&c.into_inner()).unwrap(), want)
     }
@@ -151,6 +169,61 @@ mod test {
 
         let error = Reader::new(c).transactions().next().unwrap().unwrap_err();
 
-        assert!(matches!(error, Error::InvalidSplit { got: 3, want: 4 }));
+        assert_eq!(error.line(), Some(2));
+        assert!(matches!(
+            error,
+            Error::AtLine { source, .. }
+                if matches!(*source, Error::InvalidSplit { got: 3, want: 4 })
+        ));
+    }
+
+    #[test]
+    fn test_read_csv_reports_line_and_field() {
+        let c = Cursor::new(
+            "date,category,kind,amount
+2026-04-01,salary,income,120000
+2026-04-02,rent,expense,zzz",
+        );
+
+        let error = Reader::new(c).transactions().nth(1).unwrap().unwrap_err();
+
+        assert_eq!(error.line(), Some(3));
+        assert_eq!(error.field(), Some(Field::Amount));
+        assert_eq!(error.to_string(), "line 3: invalid amount 'zzz'");
+    }
+
+    #[test]
+    fn test_read_csv_skips_blank_lines() {
+        let c = Cursor::new(
+            "date,category,kind,amount
+2026-04-01,salary,income,120000
+
+2026-04-02,rent,expense,40000
+
+",
+        );
+
+        let transactions: Vec<Transaction> = Reader::new(c)
+            .transactions()
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+
+        assert_eq!(transactions.len(), 2);
+    }
+
+    #[test]
+    fn test_read_csv_blank_line_keeps_numbering() {
+        let c = Cursor::new(
+            "date,category,kind,amount
+2026-04-01,salary,income,120000
+
+2026-04-03,rent,expense,zzz
+",
+        );
+
+        let error = Reader::new(c).transactions().nth(1).unwrap().unwrap_err();
+
+        assert_eq!(error.line(), Some(4));
+        assert_eq!(error.field(), Some(Field::Amount));
     }
 }

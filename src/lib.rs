@@ -6,7 +6,7 @@ pub mod model;
 pub mod text;
 pub mod types;
 
-pub use error::{Error, Result};
+pub use error::{Error, Field, Result};
 pub use format::{AnyReader, AnyWriter, Format};
 pub use model::{Difference, Money, Transaction, TransactionKind};
 pub use types::{TxReader, TxWriter};

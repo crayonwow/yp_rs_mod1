@@ -1,10 +1,13 @@
-use crate::error::{Error, Result};
+use crate::error::{Error, Field, Result};
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeDelta};
-use std::{fmt::Display, ops::Add, str};
+use std::{
+    fmt::Display,
+    ops::Add,
+    str::{self, FromStr},
+};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum TransactionKind {
-    Undefined,
     Expence,
     Income,
 }
@@ -14,38 +17,31 @@ impl Display for TransactionKind {
         let str = match self {
             TransactionKind::Expence => "expense",
             TransactionKind::Income => "income",
-            TransactionKind::Undefined => "undefined",
         };
         write!(f, "{}", str,)
     }
 }
 
-impl From<&str> for TransactionKind {
-    fn from(value: &str) -> Self {
+impl FromStr for TransactionKind {
+    type Err = Error;
+
+    fn from_str(value: &str) -> Result<Self> {
         match value {
-            "expense" => TransactionKind::Expence,
-            "income" => TransactionKind::Income,
-            _ => TransactionKind::Undefined,
+            "expense" => Ok(TransactionKind::Expence),
+            "income" => Ok(TransactionKind::Income),
+            _ => Err(Error::UndefinedTransactionKind(value.to_string())),
         }
     }
 }
 
-impl From<&[u8]> for TransactionKind {
-    fn from(value: &[u8]) -> Self {
-        match value {
-            b"expense" => TransactionKind::Expence,
-            b"income" => TransactionKind::Income,
-            _ => TransactionKind::Undefined,
-        }
-    }
-}
+impl TryFrom<i64> for TransactionKind {
+    type Error = Error;
 
-impl From<i64> for TransactionKind {
-    fn from(value: i64) -> Self {
+    fn try_from(value: i64) -> Result<Self> {
         match value {
-            1 => TransactionKind::Expence,
-            2 => TransactionKind::Income,
-            _ => TransactionKind::Undefined,
+            1 => Ok(TransactionKind::Expence),
+            2 => Ok(TransactionKind::Income),
+            n => Err(Error::UndefinedTransactionKind(n.to_string())),
         }
     }
 }
@@ -55,7 +51,6 @@ impl From<TransactionKind> for i64 {
         match value {
             TransactionKind::Expence => 1,
             TransactionKind::Income => 2,
-            TransactionKind::Undefined => 0,
         }
     }
 }
@@ -125,12 +120,25 @@ impl Transaction {
             });
         }
 
-        Ok(Transaction::new(
-            chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT)?,
-            TransactionKind::from(split[2]),
-            Money::new(split[3].parse::<i64>()?),
-            split[1],
-        ))
+        let date = chrono::NaiveDate::parse_from_str(split[0], Self::DATE_FORMAT).map_err(|e| {
+            Error::Parse {
+                field: Field::Date,
+                value: split[0].to_string(),
+                cause: Some(Box::new(e)),
+            }
+        })?;
+        let kind = TransactionKind::from_str(split[2]).map_err(|_| Error::Parse {
+            field: Field::Kind,
+            value: split[2].to_string(),
+            cause: None,
+        })?;
+        let amount = split[3].parse::<i64>().map_err(|e| Error::Parse {
+            field: Field::Amount,
+            value: split[3].to_string(),
+            cause: Some(Box::new(e)),
+        })?;
+
+        Ok(Transaction::new(date, kind, Money::new(amount), split[1]))
     }
 
     pub fn format_csv(&self) -> String {
@@ -164,13 +172,13 @@ impl Transaction {
         let c = str::from_utf8(input)?;
 
         let s = DateTime::UNIX_EPOCH.add(TimeDelta::seconds(s));
+        let kind = TransactionKind::try_from(k).map_err(|_| Error::Parse {
+            field: Field::Kind,
+            value: k.to_string(),
+            cause: None,
+        })?;
 
-        Ok(Transaction::new(
-            s.date_naive(),
-            TransactionKind::from(k),
-            Money::new(a),
-            c,
-        ))
+        Ok(Transaction::new(s.date_naive(), kind, Money::new(a), c))
     }
 
     pub fn format_bin(&self) -> Vec<u8> {
@@ -184,7 +192,7 @@ impl Transaction {
             .num_seconds();
         let k: i64 = self.kind.into();
         let a: i64 = self.amount.amount;
-        let c = self.category.clone().into_bytes();
+        let c = self.category.as_bytes();
 
         let l = BASE_SIZE + c.len();
 
@@ -192,7 +200,7 @@ impl Transaction {
         v.extend_from_slice(&s.to_le_bytes());
         v.extend_from_slice(&k.to_le_bytes());
         v.extend_from_slice(&a.to_le_bytes());
-        v.extend_from_slice(&c);
+        v.extend_from_slice(c);
 
         v
     }
@@ -244,7 +252,7 @@ fn read_le_i64(input: &mut &[u8]) -> Result<i64> {
     let (int_bytes, rest) = match input.split_at_checked(size_of::<i64>()) {
         Some((a, b)) => (a, b),
         None => {
-            return Err(Error::InvalidSplit {
+            return Err(Error::Truncated {
                 got: input.len(),
                 want: size_of::<i64>(),
             });
@@ -258,7 +266,7 @@ fn read_le_i64(input: &mut &[u8]) -> Result<i64> {
 
 #[cfg(test)]
 mod test {
-    use crate::{Error, Money, Transaction, TransactionKind};
+    use crate::{Error, Field, Money, Transaction, TransactionKind};
 
     #[test]
     fn test_format_csv() {
@@ -362,7 +370,13 @@ mod test {
     fn test_parse_csv_failed_parse_amount() {
         let err = Transaction::parse_csv("2026-04-01,salary,income,120a00").unwrap_err();
 
-        assert!(matches!(err, Error::ParseInt(_)))
+        assert!(matches!(
+            err,
+            Error::Parse {
+                field: Field::Amount,
+                ..
+            }
+        ))
     }
 
     #[test]
@@ -375,7 +389,13 @@ mod test {
     fn test_parse_csv_failed_parse_date() {
         let err = Transaction::parse_csv("2----026-04-01,salary,income,120000").unwrap_err();
 
-        assert!(matches!(err, Error::ParseTime(_)))
+        assert!(matches!(
+            err,
+            Error::Parse {
+                field: Field::Date,
+                ..
+            }
+        ))
     }
 
     #[test]

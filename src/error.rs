@@ -1,17 +1,82 @@
-use std::{array, io, num, str};
+use std::error::Error as StdError;
+use std::{array, io, str};
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Field {
+    Date,
+    Category,
+    Kind,
+    Amount,
+}
+
+impl std::fmt::Display for Field {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Field::Date => "date",
+            Field::Category => "category",
+            Field::Kind => "kind",
+            Field::Amount => "amount",
+        })
+    }
+}
 
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
-    ParseTime(chrono::ParseError),
-    ParseInt(num::ParseIntError),
     TryFromSliceError(array::TryFromSliceError),
     Utf8Error(str::Utf8Error),
     UndefinedFormat(String),
-    InvalidSplit { got: usize, want: usize },
+    UndefinedTransactionKind(String),
+    InvalidSplit {
+        got: usize,
+        want: usize,
+    },
     InvalidSize(i64),
+    Truncated {
+        got: usize,
+        want: usize,
+    },
+    Parse {
+        field: Field,
+        value: String,
+        cause: Option<Box<dyn StdError + Send + Sync>>,
+    },
+    AtLine {
+        line: usize,
+        source: Box<Error>,
+    },
+}
+
+impl Error {
+    #[must_use]
+    pub fn at_line(self, line: usize) -> Self {
+        match self {
+            Error::AtLine { .. } => self,
+            source => Error::AtLine {
+                line,
+                source: Box::new(source),
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn line(&self) -> Option<usize> {
+        match self {
+            Error::AtLine { line, .. } => Some(*line),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn field(&self) -> Option<Field> {
+        match self {
+            Error::Parse { field, .. } => Some(*field),
+            Error::AtLine { source, .. } => source.field(),
+            _ => None,
+        }
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -19,29 +84,31 @@ impl std::fmt::Display for Error {
         use Error::*;
         match self {
             Io(error) => error.fmt(f),
-            ParseTime(error) => error.fmt(f),
-            ParseInt(error) => error.fmt(f),
             TryFromSliceError(error) => error.fmt(f),
             Utf8Error(error) => error.fmt(f),
             UndefinedFormat(format) => write!(f, "invalid format: {format}"),
-            InvalidSplit { got, want } => write!(f, "invalid split size: got {got}, want {want}"),
+            UndefinedTransactionKind(kind) => write!(f, "invalid transaction kind: {kind}"),
+            InvalidSplit { got, want } => write!(f, "expected {want} fields, got {got}"),
             InvalidSize(size) => write!(f, "invalid size: {size}"),
+            Truncated { got, want } => write!(f, "expected {want} bytes, got {got}"),
+            Parse { field, value, .. } => write!(f, "invalid {field} '{value}'"),
+            AtLine { line, source } => write!(f, "line {line}: {source}"),
         }
     }
 }
 
-impl std::error::Error for Error {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+impl StdError for Error {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
         use Error::*;
         match self {
             Io(error) => Some(error),
-            ParseTime(error) => Some(error),
-            ParseInt(error) => Some(error),
             TryFromSliceError(error) => Some(error),
             Utf8Error(error) => Some(error),
-            UndefinedFormat(_) => None,
-            InvalidSplit { got: _, want: _ } => None,
-            InvalidSize(_) => None,
+            Parse {
+                cause: Some(cause), ..
+            } => Some(cause.as_ref()),
+            AtLine { source, .. } => Some(source.as_ref()),
+            _ => None,
         }
     }
 }
@@ -49,18 +116,6 @@ impl std::error::Error for Error {
 impl From<io::Error> for Error {
     fn from(value: io::Error) -> Self {
         Error::Io(value)
-    }
-}
-
-impl From<chrono::ParseError> for Error {
-    fn from(value: chrono::ParseError) -> Self {
-        Error::ParseTime(value)
-    }
-}
-
-impl From<std::num::ParseIntError> for Error {
-    fn from(value: std::num::ParseIntError) -> Self {
-        Error::ParseInt(value)
     }
 }
 

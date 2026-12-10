@@ -10,11 +10,15 @@ const MAX_LENGTH: i64 = 1024;
 
 pub struct Reader<T> {
     buf: T,
+    record: usize,
 }
 
 impl<T: BufRead> Reader<T> {
     pub fn new(file: T) -> Self {
-        Self { buf: file }
+        Self {
+            buf: file,
+            record: 0,
+        }
     }
 
     pub fn transactions(self) -> Transactions<Self>
@@ -35,7 +39,7 @@ impl<T: BufRead> TxReader for Reader<T> {
             match self.buf.read(&mut buffer[read..]) {
                 Ok(0) if read == 0 => return Ok(None),
                 Ok(0) => {
-                    return Err(Error::InvalidSplit {
+                    return Err(Error::Truncated {
                         got: read,
                         want: HEADER_SIZE,
                     });
@@ -59,7 +63,7 @@ impl<T: BufRead> TxReader for Reader<T> {
         while filled < want {
             match self.buf.read(&mut tx_buffer[filled..]) {
                 Ok(0) => {
-                    return Err(Error::InvalidSplit { got: filled, want });
+                    return Err(Error::Truncated { got: filled, want });
                 }
                 Ok(bytes) => filled += bytes,
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -67,7 +71,11 @@ impl<T: BufRead> TxReader for Reader<T> {
             }
         }
 
-        Ok(Some(Transaction::parse_bin(&mut &tx_buffer[..])?))
+        self.record += 1;
+
+        Transaction::parse_bin(&mut &tx_buffer[..])
+            .map(Some)
+            .map_err(|error| error.at_line(self.record))
     }
 }
 
@@ -86,7 +94,7 @@ impl<T: Write> TxWriter for Writer<T> {
         let tx_bin = tx.format_bin();
         let length = tx_bin.len();
 
-        self.inner.write_all(&length.to_le_bytes()[..])?;
+        self.inner.write_all(&(length as i64).to_le_bytes()[..])?;
         self.inner.write_all(&tx_bin[..])?;
 
         Ok(())
@@ -165,7 +173,7 @@ mod test {
         let error = reader.next().unwrap().unwrap_err();
         assert!(matches!(
             error,
-            crate::Error::InvalidSplit { got: 3, want: 10 }
+            crate::Error::Truncated { got: 3, want: 10 }
         ));
     }
 
@@ -175,10 +183,7 @@ mod test {
 
         let mut reader = Reader::new(Cursor::new(bytes)).transactions();
         let error = reader.next().unwrap().unwrap_err();
-        assert!(matches!(
-            error,
-            crate::Error::InvalidSplit { got: 0, want: 5 }
-        ));
+        assert!(matches!(error, crate::Error::Truncated { got: 0, want: 5 }));
     }
 
     #[test]
@@ -187,9 +192,6 @@ mod test {
 
         let mut reader = Reader::new(Cursor::new(bytes)).transactions();
         let error = reader.next().unwrap().unwrap_err();
-        assert!(matches!(
-            error,
-            crate::Error::InvalidSplit { got: 3, want: 8 }
-        ));
+        assert!(matches!(error, crate::Error::Truncated { got: 3, want: 8 }));
     }
 }

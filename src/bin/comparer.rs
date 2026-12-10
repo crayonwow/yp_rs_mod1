@@ -6,7 +6,7 @@ use std::{
     io::BufReader,
 };
 
-use module1::{AnyReader, Format, Result};
+use module1::{AnyReader, Difference, Format, Result};
 
 // converter
 fn main() -> ExitCode {
@@ -39,16 +39,33 @@ compare file_a file_b
 }
 
 enum Desicion {
-    Truncated(String),
-    NotEqual(String),
+    Truncated {
+        side: String,
+        position: usize,
+    },
+    NotEqual {
+        position: usize,
+        differences: Vec<Difference>,
+    },
     Equal,
 }
 
 impl Display for Desicion {
     fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Desicion::Truncated(f) => write!(fmt, "{f} have less transactions"),
-            Desicion::NotEqual(n) => write!(fmt, "{n}"),
+            Desicion::Truncated { side, position } => {
+                write!(fmt, "transaction {position}: {side} has fewer transactions")
+            }
+            Desicion::NotEqual {
+                position,
+                differences,
+            } => {
+                write!(fmt, "transaction {position} differs")?;
+                for difference in differences {
+                    write!(fmt, "\n{difference}")?;
+                }
+                Ok(())
+            }
             Desicion::Equal => write!(fmt, "transactions are equal"),
         }
     }
@@ -66,28 +83,69 @@ fn compare(arg1: &str, arg2: &str) -> Result<Desicion> {
     let mut reader_a = AnyReader::new(BufReader::new(a), a_format);
     let mut reader_b = AnyReader::new(BufReader::new(b), b_format);
 
-    let mut i = 0;
+    let mut position = 0;
     loop {
-        i += 1;
+        position += 1;
 
         match (reader_a.next(), reader_b.next()) {
             (None, None) => return Ok(Desicion::Equal),
-            (None, Some(_)) => return Ok(Desicion::Truncated("a".to_string())),
-            (Some(_), None) => return Ok(Desicion::Truncated("b".to_string())),
+            (None, Some(_)) => {
+                return Ok(Desicion::Truncated {
+                    side: "a".to_string(),
+                    position,
+                });
+            }
+            (Some(_), None) => {
+                return Ok(Desicion::Truncated {
+                    side: "b".to_string(),
+                    position,
+                });
+            }
             (Some(tx_a_res), Some(tx_b_res)) => {
                 let tx_a = tx_a_res?;
                 let tx_b = tx_b_res?;
                 match tx_a.cmp(tx_b) {
-                    Some(d) => {
-                        let col: Vec<String> = d.iter().map(|des| des.to_string()).collect();
-
-                        let mut txt = format!("{i}'th transaction:\n");
-                        txt.push_str(col.join("\n").as_str());
-                        return Ok(Desicion::NotEqual(txt));
+                    Some(differences) => {
+                        return Ok(Desicion::NotEqual {
+                            position,
+                            differences,
+                        });
                     }
                     None => continue,
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::Desicion;
+    use module1::{Difference, Money};
+
+    #[test]
+    fn truncated_message_reports_position_and_side() {
+        let decision = Desicion::Truncated {
+            side: "a".to_string(),
+            position: 3,
+        };
+
+        assert_eq!(
+            decision.to_string(),
+            "transaction 3: a has fewer transactions"
+        );
+    }
+
+    #[test]
+    fn not_equal_message_reports_position_and_fields() {
+        let decision = Desicion::NotEqual {
+            position: 2,
+            differences: vec![Difference::Amount(Money::new(120000), Money::new(40000))],
+        };
+
+        assert_eq!(
+            decision.to_string(),
+            "transaction 2 differs\namount: 120000 != 40000"
+        );
     }
 }

@@ -7,28 +7,40 @@ use std::io::{BufRead, Write};
 
 pub struct Reader<T> {
     buf: T,
+    line: usize,
 }
 
 impl<T: BufRead> TxReader for Reader<T> {
     fn read_tx(&mut self) -> Result<Option<Transaction>> {
-        let mut buf = String::new();
-        if self.buf.read_line(&mut buf)? == 0 {
-            return Ok(None);
-        }
-
-        if buf.ends_with('\n') {
-            buf.pop();
-            if buf.ends_with('\r') {
-                buf.pop();
+        loop {
+            let mut buf = String::new();
+            if self.buf.read_line(&mut buf)? == 0 {
+                return Ok(None);
             }
+
+            self.line += 1;
+
+            if buf.ends_with('\n') {
+                buf.pop();
+                if buf.ends_with('\r') {
+                    buf.pop();
+                }
+            }
+
+            if buf.trim().is_empty() {
+                continue;
+            }
+
+            return Transaction::parse_text(&buf)
+                .map(Some)
+                .map_err(|error| error.at_line(self.line));
         }
-        Ok(Some(Transaction::parse_text(&buf)?))
     }
 }
 
 impl<T: BufRead> Reader<T> {
     pub fn new(file: T) -> Self {
-        Self { buf: file }
+        Self { buf: file, line: 0 }
     }
 
     pub fn transactions(self) -> Transactions<Self>
@@ -41,17 +53,25 @@ impl<T: BufRead> Reader<T> {
 
 pub struct Writer<T: Write> {
     inner: T,
+    record_written: bool,
 }
 
 impl<T: Write> Writer<T> {
     pub fn new(inner: T) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            record_written: false,
+        }
     }
 }
 
 impl<T: Write> TxWriter for Writer<T> {
     fn write_tx(&mut self, tx: &Transaction) -> Result<()> {
-        writeln!(self.inner, "{}", tx.format_text())?;
+        if self.record_written {
+            self.inner.write_all(b"\n")?;
+        }
+        self.inner.write_all(tx.format_text().as_bytes())?;
+        self.record_written = true;
         Ok(())
     }
 }
@@ -59,7 +79,7 @@ impl<T: Write> TxWriter for Writer<T> {
 #[cfg(test)]
 mod test {
     use crate::{
-        Error, Money, Transaction, TransactionKind,
+        Error, Money, Result, Transaction, TransactionKind,
         text::{Reader, Writer},
         types::TxWriter,
     };
@@ -117,8 +137,7 @@ mod test {
             writer.write_tx(&t).unwrap();
         }
         let want = "2026-04-01;salary;income;120000
-2026-04-02;rent;expense;40000
-";
+2026-04-02;rent;expense;40000";
 
         assert_eq!(str::from_utf8(&c.into_inner()).unwrap(), want)
     }
@@ -129,6 +148,29 @@ mod test {
 
         let error = Reader::new(c).transactions().next().unwrap().unwrap_err();
 
-        assert!(matches!(error, Error::InvalidSplit { got: 3, want: 4 }));
+        assert_eq!(error.line(), Some(1));
+        assert!(matches!(
+            error,
+            Error::AtLine { source, .. }
+                if matches!(*source, Error::InvalidSplit { got: 3, want: 4 })
+        ));
+    }
+
+    #[test]
+    fn test_read_text_skips_blank_lines() {
+        let c = Cursor::new(
+            "
+2026-04-01;salary;income;120000
+
+2026-04-02;rent;expense;40000
+",
+        );
+
+        let transactions: Vec<Transaction> = Reader::new(c)
+            .transactions()
+            .collect::<Result<Vec<_>>>()
+            .unwrap();
+
+        assert_eq!(transactions.len(), 2);
     }
 }
